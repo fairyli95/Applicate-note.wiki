@@ -1,4 +1,4 @@
-# PCIe 链路均衡阶段远端发射机调整流程与示例
+## PCIe 链路均衡阶段远端发射机调整流程与示例
 - Remote Transmitter Adjustment Process and Example in PCIe Equalization Phase
 
 ### 7.4.5  Remote Transmitter Adjustment
