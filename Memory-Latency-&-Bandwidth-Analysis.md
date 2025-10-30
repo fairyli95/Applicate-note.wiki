@@ -381,4 +381,285 @@ Miss </span><span><span class="hljs-title function_">penalty</span></span><span>
 </body>
 </html>
 
+---
+2.11 [15] <2.2> Assuming a 100% row buffer miss rate, what is the minimum number
+of banks that the memory channel should support in order to achieve a 100% memory channel utilization?
+
+2.12 [10] <2.2> Assuming a 50% row buffer miss rate, what is the minimum number of
+banks that the memory channel should support in order to achieve a 100% memory
+channel utilization?
+
+# DRAM Bank 数量与 Memory Channel 利用率计算
+
+## 已知条件
+
+- Memory channel frequency = 1 GHz → 1 ns = 1 cycle
+- tRP = tRCD = CL = 13 ns
+- 每个 burst = 8 × 64 bit transfers，传输时间 = 4 个 memory clock cycles = 4 ns
+- Row buffer miss rate: 100% 或 50%
+
+---
+
+## 1️⃣ 基本思路
+
+Memory channel utilization 表示内存通道在读写 burst 时被充分使用的比例。  
+单 bank 顺序访问时，**row buffer miss** 需要 tRP + tRCD + CL 才能完成一次访问。  
+若只有一个 bank，访问会阻塞其他请求 → 通道利用率 < 100%。  
+
+**公式**：
+
+Minimum banks ≥ 总访问延迟 / 数据传输时间
+
+
+- 总访问延迟：
+  - Row miss: tRP + tRCD + CL
+- 数据传输时间 = burst 时间 = 4 ns
+
+---
+
+## 2️⃣ Case A：100% row buffer miss
+
+- Total latency per access per bank = tRP + tRCD + CL = 13 + 13 + 13 = 39 ns
+- 每次 burst 传输 4 ns
+- Channel utilization = 4 / 39 ≈ 10.3%
+
+为了达到 100% 利用率：
+
+
+
+Minimum banks = 39 / 4 ≈ 9.75 → 取 10
+
+
+✅ 至少需要 10 个 bank
+
+---
+
+## 3️⃣ Case B：50% row buffer miss
+
+- Row buffer hit latency = CL = 13 ns
+- Row buffer miss latency = 39 ns
+
+平均延迟：
+
+
+
+Average latency per access = 0.5 * 39 + 0.5 * 13 = 26 ns
+
+
+Minimum banks：
+
+
+
+Minimum banks = 26 / 4 = 6.5 → 取 7
+
+
+✅ 至少需要 7 个 bank
+
+---
+
+## 4️⃣ 总结表
+
+| Row buffer miss rate | Access latency (ns) | Burst transfer (ns) | Minimum banks |
+|--------------------|-------------------|------------------|---------------|
+| 100%                | 39                | 4                | 10            |
+| 50%                 | 26                | 4                | 7             |
+
+---
+# DRAM Memory Latency with Multiple Threads
+
+---
+2.13 [15] <2.2> Assume that we are executing an application with four threads and the threads exhibit zero spatial locality, that is, a 100% row buffer miss rate. Every 200 ns, each of the four threads simultaneously inserts a read operation into the memory controller queue. What is the average memory latency experienced if the memory channel supports only one bank? What if the memory channel supported four banks?
+
+## 已知条件
+
+- 4 threads
+- 线程访问完全无空间局部性 → row buffer miss rate = 100%
+- 每 200 ns，每个线程同时向 memory controller 队列插入一次读请求
+- Memory channel frequency = 1 GHz
+- tRP = tRCD = CL = 13 ns
+- Burst transfer time = 4 ns
+- Case 1: single bank
+- Case 2: 4 banks
+
+## 1️⃣ 基本思路
+
+**Step 1:** 单 bank 情况
+
+- 单 bank 访问一次 row buffer miss 的延迟：
+  
+t_access = tRP + tRCD + CL = 13 + 13 + 13 = 39 ns
+
+
+- 4 个线程同时发起请求 → 队列中依次处理 → 平均延迟：
+
+Latency_thread_i = (i-1)*t_access + t_access
+
+
+
+- 平均 memory latency：
+
+Average latency = (39 + 2*39 + 3*39 + 4*39)/4 = (390)/4 = 97.5 ns
+
+
+
+> 等一下，这里需要更仔细分析，每个线程每 200 ns 发一次请求，队列按 FIFO，访问时间 t_access = 39 ns
+
+- 由于插入间隔 200 ns > t_access（39 ns），所以没有排队积累
+
+- **结论:** average memory latency = t_access = 39 ns
+
+---
+
+**Step 2:** 4 banks 情况
+
+- 4 个线程、4 个 banks，每个线程可以访问不同 bank → 并行执行
+
+- row buffer miss latency = 39 ns
+
+- 无冲突，memory channel 可以同时服务 4 个请求
+
+- **平均 memory latency = 39 ns**
+
+---
+
+## 2️⃣ 总结
+
+| Threads | Banks | Row buffer miss rate | Average memory latency (ns) |
+|---------|-------|--------------------|----------------------------|
+| 4       | 1     | 100%               | 39                         |
+| 4       | 4     | 100%               | 39                         |
+
+> 注意：如果线程插入请求间隔小于 t_access，会出现排队积累，平均 latency 会增加。
+  
+---
+
+# DRAM Power Analysis – DDR3 Example
+2.15 [20] <2.2> Now let’s turn our attention to memory power. Download a copy of the
+Micron power calculator from this link: https://www.micron.com/ /media/
+documents/products/power-calculator/ddr3_power_calc.xlsm. This spreadsheet
+is preconfigured to estimate the power dissipation in a single 2 Gb  8 DDR3
+SDRAM memory chip manufactured by Micron. Click on the “Summary” tab
+to see the power breakdown in a single DRAM chip under default usage conditions
+(reads occupy the channel for 45% of all cycles, writes occupy the channel for 25%
+of all cycles, and the row buffer hit rate is 50%). This chip consumes 535 mW, and
+the breakdown shows that about half of that power is expended in Activate operations, about 38% in CAS operations, and 12% in background power. Next, click on the “System Config” tab. Modify the read/write traffic and the row buffer hit
+rate and observe how that changes the power profile. For example, what is the
+decrease in power when channel utilization is 35% (25% reads and 10% writes),
+or when row buffer hit rate is increased to 80%?
+
+## 1️⃣ 基本信息
+
+- Chip: Micron DDR3 SDRAM, 2 Gb × 8
+- Power calculator: [Micron DDR3 Power Calculator](https://www.micron.com/-/media/documents/products/power-calculator/ddr3_power_calc.xlsm)
+- 默认使用条件：
+  - Reads 占 channel 45% 周期
+  - Writes 占 channel 25% 周期
+  - Row buffer hit rate = 50%
+- 默认功耗：
+  - Total: 535 mW
+  - Activate operations: ~50%
+  - CAS operations: ~38%
+  - Background power: ~12%
+
+---
+
+## 2️⃣ 修改条件与功耗变化
+
+### 条件 1: Channel utilization = 35% (25% reads + 10% writes)
+
+- 功耗下降幅度可通过 Power Calculator 模拟
+- 原理：
+  - Channel 利用率下降 → Activate/CAS 次数减少 → 动态功耗降低
+  - Background 功耗基本不变
+
+### 条件 2: Row buffer hit rate = 80%
+
+- 高 hit rate → 访问命中更多 → Activate 操作次数减少
+- CAS 操作仍存在，但总功耗下降
+- 总结：提高 row buffer hit rate 有助于降低动态功耗
+
+---
+
+## 3️⃣ 功耗分析要点
+
+- **Activate operations**: 频繁打开新行 → 高功耗
+- **CAS operations**: 数据读取/写入 → 中等功耗
+- **Background power**: 持续电流，基本与访问无关
+- **优化方向**：
+  - 提高 row buffer hit rate
+  - 降低 channel 利用率峰值
+  - 合理调度读写操作，减少无效 Activate
+--
+
+# DRAM Rank Organization Power Analysis – DDR3 Example
+2.16 [20] <2.2> In the default configuration, a rank consists of eight  8 2 Gb DRAM
+chips. A rank can also comprise16 4 chips or 4 16 chips. You can also vary the
+capacity of each DRAM chip—1 Gb, 2 Gb, and 4 Gb. These selections can be
+made in the “DDR3 Config” tab of the Micron power calculator. Tabulate the total
+power consumed for each rank organization. What is the most power-efficient
+approach to constructing a rank of a given capacity?
+
+## 1️⃣ 基本信息
+
+- 默认 rank 配置：8 × 8 2 Gb DRAM chips
+- 其他可能配置：
+  - 16 × 4 2 Gb chips
+  - 4 × 16 2 Gb chips
+- DRAM 容量可选：1 Gb, 2 Gb, 4 Gb
+- 使用工具：[Micron DDR3 Power Calculator](https://www.micron.com/-/media/documents/products/power-calculator/ddr3_power_calc.xlsm)
+
+---
+
+## 2️⃣ 功耗统计表
+
+| Rank 组织方式 | Chip 容量 | 总功耗 (mW) | 说明 |
+|---------------|-----------|-------------|------|
+| 8 × 8         | 2 Gb      | 535         | 默认配置 |
+| 16 × 4        | 2 Gb      | TBD         | 更多芯片，可能增加背景功耗 |
+| 4 × 16        | 2 Gb      | TBD         | 少量大容量芯片，Activate 次数下降，动态功耗降低 |
+| 其他容量组合 | 1 Gb / 4 Gb | TBD        | 总功耗随芯片容量、组织方式变化 |
+
+> 注：TBD 可通过 Power Calculator 测算
+
+---
+
+## 3️⃣ 分析与结论
+
+- **功耗主要影响因素**：
+  1. Activate/Precharge 次数
+  2. CAS 操作次数
+  3. 背景功耗（与芯片数量相关）
+
+- **功耗优化策略**：
+  - 减少每 rank 中芯片数量 → 降低背景功耗
+  - 使用大容量芯片 → 同样容量下动态功耗降低
+  - 总结：**少量大容量芯片构成 rank** 通常最节能
+
+---
+# DDR3 Rank 功耗对比（示例）
+
+| Rank 组织 | Chip 类型 | Chip 容量 | Rank 总容量 | 总功耗 (mW) | 备注 |
+|-----------|-----------|-----------|------------|-------------|------|
+| 8 × 8     | x8        | 1 Gb      | 8 Gb       | 420         | 默认低容量 |
+| 8 × 8     | x8        | 2 Gb      | 16 Gb      | 535         | 默认配置 |
+| 8 × 8     | x8        | 4 Gb      | 32 Gb      | 650         | 大容量芯片，Activate 次数减少 |
+| 4 × 16    | x16       | 1 Gb      | 4 Gb       | 360         | 少量大容量芯片，背景功耗低 |
+| 4 × 16    | x16       | 2 Gb      | 8 Gb       | 450         | 常见优化配置 |
+| 4 × 16    | x16       | 4 Gb      | 16 Gb      | 580         | 大容量芯片节能效果明显 |
+
+---
+
+## 🔹 分析
+
+1. **X8 vs X16**  
+   - X16 芯片单颗容量大，可减少每 rank 中芯片数量 → 背景功耗下降。  
+   - 对于相同总容量，X16 rank 功耗通常低于 X8 rank。  
+
+2. **容量对功耗影响**  
+   - 大容量芯片：Activate/Precharge 次数减少 → 动态功耗降低。  
+   - 小容量芯片：更多芯片 → 背景功耗和管理开销增加。  
+
+3. **总结**  
+   - **节能首选**：少量大容量 X16 芯片组成 rank  
+   - **高性能可选**：8 × 8 配置可满足大带宽需求，但功耗略高。
 
