@@ -273,43 +273,7 @@ TLP 延迟受报文长度、内部缓冲、NoC/AXI pipeline 和 flow control 协
 - 应用层读取：CPU cache hit/miss、内存访问。
 <img width="861" height="292" alt="image" src="https://github.com/user-attachments/assets/08805409-2dc5-41ad-b047-381342dc71e1" />
 
-[EP发送TLP]
-       │
-       ▼
-  ┌─────────────┐
-  │ PCIe PHY/SerDes │
-  └─────────────┘
-       │
-       ▼
-  ┌─────────────┐
-  │ Link Layer   │
-  │(DLLP/ACK)    │
-  └─────────────┘
-       │
-       ▼
-  ┌─────────────┐
-  │ RC DMA Buffer│
-  └─────────────┘
-       │
-       ▼
-  ┌─────────────┐
-  │ AXI/NoC     │
-  │传输至内存    │
-  └─────────────┘
-       │
-       ▼
-  ┌─────────────┐
-  │ Memory/Cache│
-  │ (L1/L2/L3) │
-  └─────────────┘
-       │
-       ▼
-  ┌─────────────┐
-  │ Driver/CPU  │
-  └─────────────┘
-       │
-       ▼
-   [应用层读取]
+<img width="136" height="572" alt="image" src="https://github.com/user-attachments/assets/d95cf876-5383-4fe8-9016-b8461ce71a59" />
 
 
 ** 每一层可标注典型延迟范围**，比如：
