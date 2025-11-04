@@ -1,4 +1,92 @@
+## 1️⃣ 消息中断概念
 
+**定义**：  
+> A message-based interrupt is an interrupt that is asserted because of a memory write access to an assigned address.
+
+- 通过内存写操作触发中断（例如 PCIe MSI/MSI-X）。
+- 无需物理线路拉高/拉低。
+- 支持 **edge-triggered** 或 **level-sensitive**，但 LPI 总是 **edge-triggered**。
+- 原生物理中断也可以转换为消息中断。
+
+---
+
+## 2️⃣ GICv3 支持两种消息中断机制
+
+### (A) SPI 机制（Message-based SPI）
+
+- **Assigned address held in the Distributor**  
+  地址在 Distributor (GICD) 寄存器中注册。  
+- **特点**：
+  - 支持 **level-sensitive 或 edge-triggered**。
+  - 使用场景：外设共享 SPI，兼容旧式中断。  
+- **流程示意**：
+
+PCIe/MSI write --> Distributor GICD register --> CPU interrupt
+
+
+### (B) LPI 机制（Message-based LPI）
+
+- **Assigned address held in ITS 或 Redistributor**  
+  - 系统实现 ITS → 地址在 ITS 注册。  
+  - 否则在 Redistributor (GICR) 注册。  
+- **特点**：
+  - **总是 edge-triggered**。
+  - 每个 LPI 与 CPU/locality 绑定，精细管理中断。  
+- 推荐用于 PCIe 系统 MSI/MSI-X。  
+- **流程示意**：
+PCIe/MSI write --> ITS translation table --> Redistributor/GICR --> CPU interrupt
+
+
+---
+
+## 3️⃣ 使用 LPI 的优势
+
+- 支持 MSI/MSI-X。
+- 避免 SPI 共享冲突。
+- 可定向到特定 CPU/locality。
+- 高并发、多核系统下性能优越。
+
+---
+
+## 4️⃣ SPI vs LPI 对比
+
+| 特性 | SPI（Message-based） | LPI（Message-based） |
+|------|--------------------|--------------------|
+| 地址注册 | Distributor (GICD) | ITS / Redistributor |
+| 触发方式 | Level 或 Edge | Edge（固定） |
+| 可扩展性 | 受 SPI 数量限制 | 高，可按核/设备扩展 |
+| PCIe MSI 支持 | 可用，但不推荐 | 推荐，天然支持 MSI/MSI-X |
+| 共享/独占 | 通常共享 | 每个 LPI 可独占 CPU/locality |
+
+---
+
+## 5️⃣ 总结
+
+1. 消息中断 = 内存写触发中断，兼容 PCIe MSI/MSI-X。  
+2. **SPI**：地址在 Distributor，支持 level/edge，简单但共享有限。  
+3. **LPI**：需要 ITS/Redistributor，edge-triggered，推荐 PCIe 系统使用。  
+4. LPI 可实现高效、可扩展的多核中断管理，减少共享冲突，支持高性能系统。
+
+---
+
+假设你有一个 PCIe 设备，它可以发送 MSI 中断，你希望决定走 SPI 或 LPI：
+
+- 1. 有空闲 SPI，且想兼容性好
+
+  - 写 SPI 触发地址，SMMU 不变即可。
+
+- 2. SPI 不够或想避免共享冲突
+
+  - 系统有 ITS → 配置 LPI。
+
+  - 可以通过 SMMU 映射，让 PCIe 消息写到 LPI 对应的寄存器页。
+
+  - 外设驱动无需修改，只是 SMMU 翻译表变化。
+
+🔑 
+
+软件可以决定消息中断走 SPI 或 LPI.
+---
 
 ## 一、SPI（Shared Peripheral Interrupt）与 MSI 机制
 
@@ -447,7 +535,7 @@ LPI 有两种触发方式：
 
 ## 🧠 一、GIC 内部 SRAM 区域概览
 
-在 GICv3 / GICv4 架构中，内部的 SRAM（有时在 SoC 中通过 AXI 可见）通常分为以下几类：
+在 GICv3 / GICv4 架构中，内部的 SRAM 通常分为以下几类：
 
 | 名称 | 全称 / 含义 | 主要作用 | 与哪部分逻辑相关 |
 |------|--------------|----------|----------------|
@@ -463,4 +551,93 @@ LPI 有两种触发方式：
 Device/MSI --> ITS (iteram)
              --> Distributor/Redistributor (lpiram)
              --> CPU Interface (icbram)
+```
+iteram（ITS RAM）
 
+-属于 ITS 模块。
+
+-存放中断翻译表（DeviceID → Collection）。
+
+-对应 LPI 机制（MSI + ITS）。
+
+-不直接参与 SPI 的排队，但影响 MSI → LPI 翻译速度。
+
+lpiram（Local Pending Interrupt RAM）
+
+-是 Distributor 和 Redistributor 的核心状态存储单元。
+
+-存放每个中断源的：
+
+-Pending 状态（是否触发但未分发）
+
+-Active 状态
+
+-优先级
+
+-Target CPU 信息
+
+-当中断源过多或触发过频时，lpiram 的访问带宽和深度决定了 Distributor 是否能及时分发中断。
+因此，Distributor 的“积压”和瓶颈主要来源于 lpiram 的访问队列饱和。
+
+icbram（CPU Banked RAM）
+
+-属于 Redistributor 的 per-CPU 部分。
+
+-存放该 CPU 本地 SGI/PPI 的状态信息。
+
+-与 Distributor 的 SPI 传递延迟关系较弱。
+
+##🧩 三、重点：Distributor 瓶颈与 lpiram 的关系
+
+当多个 SPI 中断（例如 PCIe 设备 MSI）密集触发时：
+
+1.Distributor 需要在 lpiram 中查找对应中断状态。
+
+2.更新 Pending bit。
+
+3.根据目标 CPU 和优先级写入队列。
+
+4. 进入 GIC 内部的 pending arbiter。
+
+如果 lpiram 带宽或深度有限：
+
+-新的中断请求需要等待上一次访问完成；
+
+-SPI 寄存器写操作可能被 AXI interconnect backpressure；
+
+-最终表现为 MSI 写入延迟或卡死。
+
+<html>
+<body>
+<!--StartFragment--><h2 data-start="1602" data-end="1630">📊 四、举例说明（SPI + MSI 聚集场景）</h2>
+<div class="_tableContainer_1rjym_1"><div tabindex="-1" class="group _tableWrapper_1rjym_13 flex w-fit flex-col-reverse">
+步骤 | 描述
+-- | --
+① | 多个 PCIe 设备同时通过 MSI 写 Distributor 寄存器触发中断。
+② | Distributor 尝试更新 lpiram 中的 Pending 状态。
+③ | lpiram 访问饱和，写入仲裁延迟。
+④ | AXI 写通道出现 backpressure，MSI 写请求阻塞。
+⑤ | 若系统存在 NP/P ordering（如设备等待 MSI 响应才能发下一组请求），会形成死锁链。
+
+</div></div><!--EndFragment-->
+</body>
+</html>
+
+<html>
+<body>
+<!--StartFragment--><h2 data-start="1895" data-end="1904">✅ 五、总结</h2>
+<div class="_tableContainer_1rjym_1"><div tabindex="-1" class="group _tableWrapper_1rjym_13 flex w-fit flex-col-reverse">
+SRAM 区块 | 模块归属 | 功能 | 与 Distributor 瓶颈关系
+-- | -- | -- | --
+icbram | Redistributor | 存放 CPU 私有中断状态（SGI/PPI） | ❌ 无关
+iteram | ITS | 设备中断 ID 映射表，用于 LPI 翻译 | ⚙️ 间接相关（ITS 处理层）
+lpiram | Distributor / Redistributor | 存放 SPI/LPI 的 pending、active、priority 等状态 | ✅ 直接相关，是 Distributor 积压的关键瓶颈点
+
+</div></div><!--EndFragment-->
+</body>
+</html>
+
+💡 结论
+
+Distributor 积压、SPI 延迟、MSI 卡死的根因，大多可追溯到 lpiram（Local Pending Interrupt RAM）的容量与访问延迟限制。
+icbram 负责 per-core 状态，iteram 负责 ITS 翻译，两者不会直接造成 SPI 排队瓶颈。
