@@ -438,3 +438,29 @@ LPI 有两种触发方式：
 当存在 **NP/P ordering 依赖** 时，GIC Distributor 的积压会放大为系统级死锁。  
 即使 MSI 本身是 Posted 写，也会因 ordering 规则、NoC 流控、以及中断依赖链条而被“锁”在路径上。  
 这类问题往往只在高负载、多设备并发 MSI 场景下暴露，**解决核心在于解耦中断路径与数据路径的依赖关系**。
+
+---
+
+# GIC 内部 SRAM 与 Distributor 瓶颈关系分析
+
+---
+
+## 🧠 一、GIC 内部 SRAM 区域概览
+
+在 GICv3 / GICv4 架构中，内部的 SRAM（有时在 SoC 中通过 AXI 可见）通常分为以下几类：
+
+| 名称 | 全称 / 含义 | 主要作用 | 与哪部分逻辑相关 |
+|------|--------------|----------|----------------|
+| **GIC/icbram** | Interrupt Controller Banked RAM | 存储 per-CPU 私有中断（PPI、SGI）寄存器状态 | **Redistributor** |
+| **GIC/iteram** | Interrupt Translation Engine RAM | ITS 中断翻译表/缓存，用于 DeviceID → IntID 映射 | **ITS** |
+| **GIC/lpiram** | Local Pending Interrupt RAM | 存储中断 pending 状态队列、优先级、目标 CPU 路由 | **Distributor / Redistributor** |
+
+---
+
+## ⚙️ 二、三者功能与数据流关系
+
+```plaintext
+Device/MSI --> ITS (iteram)
+             --> Distributor/Redistributor (lpiram)
+             --> CPU Interface (icbram)
+
