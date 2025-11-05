@@ -86,4 +86,22 @@ ECAM_base + (Bus Number << 20) + (Device Number << 15) + (Function Number << 12)
 4. **注意事项**
    - 配置空间必须保证互连可达（Forward Progress），否则 ECAM 访问可能阻塞。
    - 内存/IO 映射区域应标记为 Device Memory，防止 CPU 缓存干扰。
+---
+
+### 表 6-1 PCIe 地址空间与 Arm 内存类型配置（FROM 华为 文档）
+
+
+
+| PCIe 目标地址空间 | PCIe 请求 | 推荐 Arm 内存类型 | PCIe 控制器转换机制 | 说明 |
+|:------------------:|:----------:|:------------------|:--------------------|:----|
+| **PCIe 配置空间** | 配置读 / 写 | Device-nGnRnE 型设备内存 | • 系统基内存地址，用于标识 ECAM 访问<br>• PCI 总线范围，用于过滤配置访问 | — |
+| **I/O 空间** | I/O 读 / 写 | Device-nGnRnE 型设备内存 | ATU 表项（64-bit 可预取内存地址空间，供寄存器使用） | 寄存器访问 |
+| **内存空间（扩展）** | 内存读 / 写 | Device-nGnRE 型设备内存 | ATU 表项 | 内存空间扩展 |
+| **32-bit 可预取内存空间** | 内存读 / 写 | Device-nGRE 型设备内存<br>Device-GRE 型设备内存<br>不可缓存型普通内存 | ATU 表项 | 供寄存器使用 |
+| **32-bit 地址映射至 >4 GB** | 内存读 / 写 | Device-nRE 型设备内存 | ATU 表项，将 32-bit PCIe 地址映射至 Arm 内存中 >4 GB 地址空间 | 内存空间扩展 |
+| **32-bit 不可预取内存空间** | 内存读 / 写 | Device-nGnRE 型设备内存 | ATU 表项 | 特殊寄存器或非预取访问 |
+
+---
+
+
 
