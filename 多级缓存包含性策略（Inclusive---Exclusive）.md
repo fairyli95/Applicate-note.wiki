@@ -3,7 +3,7 @@
 
 ---
 
-## 1️⃣ 基础概念对比
+### 1️⃣ 基础概念对比
 
 | 策略类型 | 含义 | 优点 | 缺点 |
 |-----------|-------|------|------|
@@ -13,7 +13,7 @@
 
 ---
 
-## 2️⃣ Intel 与 Apple 的策略演进
+### 2️⃣ Intel 与 Apple 的策略演进
 
 | 厂商 / 架构 | 策略 | 设计目标与考量 |
 |--------------|--------|----------------|
@@ -25,7 +25,7 @@
 
 ---
 
-## 3️⃣ 为什么选择不同策略？
+### 3️⃣ 为什么选择不同策略？
 
 | 设计考量 | Inclusive 的优势 | Exclusive 的优势 |
 |-----------|-------------------|-------------------|
@@ -37,7 +37,7 @@
 
 ---
 
-## 4️⃣ Apple SLC 的特点（System Level Cache）
+### 4️⃣ Apple SLC 的特点（System Level Cache）
 
 - 位于所有 CPU cluster 与 GPU/NPU 之下  
 - **Exclusive 策略**：SLC 不保存 L2 的副本，而保存被替换出的行（victim 行）  
@@ -50,7 +50,7 @@
 
 ---
 
-## 5️⃣ Intel 的策略变化（以 Skylake 为界）
+### 5️⃣ Intel 的策略变化（以 Skylake 为界）
 
 - **Nehalem–Broadwell**：  
   - L3 inclusive → L3 可快速判断哪些核有副本  
@@ -65,7 +65,7 @@
 
 ---
 
-## 6️⃣ 实现机制的对比
+### 6️⃣ 实现机制的对比
 
 | 项目 | Inclusive L3 | Exclusive / Non-Inclusive |
 |------|----------------|-----------------------------|
@@ -77,7 +77,7 @@
 
 ---
 
-## 7️⃣ 小结：策略选择逻辑
+### 7️⃣ 小结：策略选择逻辑
 
 - **Inclusive → 简洁性优先**：当核心数较少、一致性协议希望快速响应时使用（如早期 Intel）
 - **Exclusive / Non-Inclusive → 效率优先**：当核心多、缓存大或存在异构单元时使用（如 Apple、AMD、现代 Intel）
@@ -85,7 +85,7 @@
 
 ---
 
-## 8️⃣ 参考与来源
+### 8️⃣ 参考与来源
 
 - Intel: *Nehalem Architecture Overview*, *Intel® Xeon® Processor Scalable Family Architecture*  
 - AMD: *Zen Core Microarchitecture* Whitepaper  
