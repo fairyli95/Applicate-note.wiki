@@ -552,40 +552,30 @@ Device/MSI --> ITS (iteram)
              --> Distributor/Redistributor (lpiram)
              --> CPU Interface (icbram)
 ```
-iteram（ITS RAM）
+### iteram（ITS RAM）
 
--属于 ITS 模块。
+- 属于 ITS 模块
+- 存放中断翻译表（DeviceID → Collection）
+- 对应 LPI 机制（MSI + ITS）
+- 不直接参与 SPI 的排队，但影响 MSI → LPI 翻译速度
 
--存放中断翻译表（DeviceID → Collection）。
+### lpiram（Local Pending Interrupt RAM）
 
--对应 LPI 机制（MSI + ITS）。
+- 是 Distributor 和 Redistributor 的核心状态存储单元
+- 存放每个中断源的：
+  - Pending 状态（是否触发但未分发）
+  - Active 状态
+  - 优先级
+  - Target CPU 信息
+- 当中断源过多或触发过频时，lpiram 的访问带宽和深度决定了 Distributor 是否能及时分发中断
+- **结论**：Distributor 的“积压”和瓶颈主要来源于 lpiram 的访问队列饱和
 
--不直接参与 SPI 的排队，但影响 MSI → LPI 翻译速度。
+### icbram（CPU Banked RAM）
 
-lpiram（Local Pending Interrupt RAM）
+- 属于 Redistributor 的 per-CPU 部分
+- 存放该 CPU 本地 SGI/PPI 的状态信息
+- 与 Distributor 的 SPI 传递延迟关系较弱
 
--是 Distributor 和 Redistributor 的核心状态存储单元。
-
--存放每个中断源的：
-
--Pending 状态（是否触发但未分发）
-
--Active 状态
-
--优先级
-
--Target CPU 信息
-
--当中断源过多或触发过频时，lpiram 的访问带宽和深度决定了 Distributor 是否能及时分发中断。
-因此，Distributor 的“积压”和瓶颈主要来源于 lpiram 的访问队列饱和。
-
-icbram（CPU Banked RAM）
-
--属于 Redistributor 的 per-CPU 部分。
-
--存放该 CPU 本地 SGI/PPI 的状态信息。
-
--与 Distributor 的 SPI 传递延迟关系较弱。
 
 ##🧩 三、重点：Distributor 瓶颈与 lpiram 的关系
 
@@ -607,37 +597,28 @@ icbram（CPU Banked RAM）
 
 -最终表现为 MSI 写入延迟或卡死。
 
-<html>
-<body>
-<!--StartFragment--><h2 data-start="1602" data-end="1630">📊 四、举例说明（SPI + MSI 聚集场景）</h2>
-<div class="_tableContainer_1rjym_1"><div tabindex="-1" class="group _tableWrapper_1rjym_13 flex w-fit flex-col-reverse">
-步骤 | 描述
--- | --
-① | 多个 PCIe 设备同时通过 MSI 写 Distributor 寄存器触发中断。
-② | Distributor 尝试更新 lpiram 中的 Pending 状态。
-③ | lpiram 访问饱和，写入仲裁延迟。
-④ | AXI 写通道出现 backpressure，MSI 写请求阻塞。
-⑤ | 若系统存在 NP/P ordering（如设备等待 MSI 响应才能发下一组请求），会形成死锁链。
+## 📊 四、举例说明（SPI + MSI 聚集场景）
 
-</div></div><!--EndFragment-->
-</body>
-</html>
+| 步骤 | 描述 |
+|------|------|
+| ① | 多个 PCIe 设备同时通过 MSI 写 Distributor 寄存器触发中断。 |
+| ② | Distributor 尝试更新 lpiram 中的 Pending 状态。 |
+| ③ | lpiram 访问饱和，写入仲裁延迟。 |
+| ④ | AXI 写通道出现 backpressure，MSI 写请求阻塞。 |
+| ⑤ | 若系统存在 NP/P ordering（如设备等待 MSI 响应才能发下一组请求），会形成死锁链。 |
 
-<html>
-<body>
-<!--StartFragment--><h2 data-start="1895" data-end="1904">✅ 五、总结</h2>
-<div class="_tableContainer_1rjym_1"><div tabindex="-1" class="group _tableWrapper_1rjym_13 flex w-fit flex-col-reverse">
-SRAM 区块 | 模块归属 | 功能 | 与 Distributor 瓶颈关系
--- | -- | -- | --
-icbram | Redistributor | 存放 CPU 私有中断状态（SGI/PPI） | ❌ 无关
-iteram | ITS | 设备中断 ID 映射表，用于 LPI 翻译 | ⚙️ 间接相关（ITS 处理层）
-lpiram | Distributor / Redistributor | 存放 SPI/LPI 的 pending、active、priority 等状态 | ✅ 直接相关，是 Distributor 积压的关键瓶颈点
+---
 
-</div></div><!--EndFragment-->
-</body>
-</html>
+## ✅ 五、总结
 
-💡 结论
+| SRAM 区块 | 模块归属 | 功能 | 与 Distributor 瓶颈关系 |
+|-----------|----------|------|------------------------|
+| icbram | Redistributor | 存放 CPU 私有中断状态（SGI/PPI） | ❌ 无关 |
+| iteram | ITS | 设备中断 ID 映射表，用于 LPI 翻译 | ⚙️ 间接相关（ITS 处理层） |
+| lpiram | Distributor / Redistributor | 存放 SPI/LPI 的 pending、active、priority 等状态 | ✅ 直接相关，是 Distributor 积压的关键瓶颈点 |
+
+
+💡 **结论**
 
 Distributor 积压、SPI 延迟、MSI 卡死的根因，大多可追溯到 lpiram（Local Pending Interrupt RAM）的容量与访问延迟限制。
 icbram 负责 per-core 状态，iteram 负责 ITS 翻译，两者不会直接造成 SPI 排队瓶颈。
