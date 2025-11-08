@@ -1,5 +1,8 @@
 ## CPU 事务在片上互连（Mesh Interconnect）中的典型流向与机理说明
 
+<img width="1000" height="650" alt="image" src="https://github.com/user-attachments/assets/aef2238f-b9fa-453f-9326-f8bbdf65f3f2" />
+
+
 ### 🧩 1. 基本事务流程
 
 <img width="700" height="390" alt="image" src="https://github.com/user-attachments/assets/fd9763b0-e14e-47c4-b9bb-75f815b90346" />
