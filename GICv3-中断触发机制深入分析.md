@@ -36,6 +36,82 @@ PCIe/MSI write --> Distributor GICD register --> CPU interrupt
 - **流程示意**：
 PCIe/MSI write --> ITS translation table --> Redistributor/GICR --> CPU interrupt
 
+---
+### GIC 中断翻译服务 (ITS) 架构
+
+ITS 模块负责将外设消息信号中断（MSI）翻译为 CPU 可处理的局域性外设中断（LPI）。
+
+#### 流程核心
+1. **外设发送 MSI**  
+   外设发起中断消息（MSI）到 ITS。
+
+2. **ITS 查询与操作内存表**  
+   ITS 访问和更新如下内存表：
+   - **Device Table**：记录每个外设的 ID 和基本信息。
+   - **ITT (Interrupt Translation Table)**：存放设备中断 ID 到 Collection 的映射。
+   - **Collection Table**：定义一组 LPI 的集合及路由信息。
+
+3. **中断翻译并发送**  
+   ITS 根据表格翻译 MSI → LPI，并将结果发送给目标 **Redistributor**，即对应 CPU 核。
+
+#### 内部命令队列 (CMDQ)
+- **作用**：ITS 内部的命令队列，用于配置中断映射和控制 ITS 行为。  
+- **访问者**：由 Software 或 ITS driver 通过写入 CMDQ 实现中断管理。
+
+可以把 **CMDQ 想象成 ITS 的“指令接收站”，软件把“中断管理指令”扔进去，ITS 自己排队、执行、生成 LPI**。
+
+<img width="520" height="350" alt="image" src="https://github.com/user-attachments/assets/c76f197a-1fe0-4965-a868-728262475a2f" />
+
+---
+### GIC ITS 架构中的 CMDQ（Command Queue）
+
+CMDQ 在 GIC ITS 架构中指的是 **Command Queue（命令队列）**，它是 ITS 模块内部用于接收和处理软件指令的一条流水线。  
+
+---
+
+#### 1️⃣ 作用
+
+- **配置中断映射**  
+  将外设的 MSI（Message Signaled Interrupt）映射到对应的 LPI（Locality-specific Peripheral Interrupt），并指定目标 CPU。
+
+- **控制 ITS 行为**  
+  包括使能/禁用中断、清理 pending 状态、重新路由等操作。
+
+- **异步处理**  
+  软件通过 CMDQ 下发命令后，ITS 可以按顺序处理，不需要 CPU 等待每条命令完成。
+
+---
+
+#### 2️⃣ 工作方式
+
+1. **软件/驱动写入 CMDQ**  
+   驱动将一条或多条命令写入 ITS 的 CMDQ。
+
+2. **ITS 解析命令**  
+   ITS 读取队列中的命令，解析要操作的表：
+   - Device Table
+   - Interrupt Translation Table (ITT)
+   - Collection Table
+
+3. **执行命令**  
+   ITS 根据命令更新中断映射或状态。
+
+4. **生成 LPI**  
+   若是触发 MSI，则翻译为 LPI 并发送到目标 Redistributor（CPU 核）。
+
+---
+
+#### 3️⃣ 特点
+
+- **硬件内部队列**  
+  **无需 CPU 干预即可处理 MSI → LPI 的转换**。
+
+- **顺序保证**  
+  CMDQ 内命令按 FIFO 执行，保证中断映射和控制命令顺序正确。
+
+- **异步与高效**  
+  允许多个 MSI 并行处理，提高中断处理效率。
+
 
 ---
 
@@ -66,6 +142,67 @@ PCIe/MSI write --> ITS translation table --> Redistributor/GICR --> CPU interrup
 2. **SPI**：地址在 Distributor，支持 level/edge，简单但共享有限。  
 3. **LPI**：需要 ITS/Redistributor，edge-triggered，推荐 PCIe 系统使用。  
 4. LPI 可实现高效、可扩展的多核中断管理，减少共享冲突，支持高性能系统。
+
+---
+
+## MSI 路径对比时序图
+
+<img width="510" height="340" alt="image" src="https://github.com/user-attachments/assets/c77b3109-226a-49b1-b210-e55b34f3faee" />
+
+```text
+
+### Legend
+- MSI: Message Signaled Interrupt (来自 PCIe 设备)
+- CPU: 目标处理器核
+- GICD: GIC Distributor
+- ITS: Interrupt Translation Service
+- Redistributor: LPI 接收器
+
+---
+
+### 1️⃣ MSI 直接到 GICD 路径（SPI/LPI）
+
+PCIe Device ──MSI────▶ GICD ──▶ CPU
+
+时间线：
+MSI 发出 ──▶ GICD 接收 ──▶ Distributor 触发 CPU 中断 ──▶ CPU ISR 执行
+
+
+
+特点：
+- 路径短，延迟低
+- 固定映射，扩展性低
+- 几乎无软件处理开销
+
+---
+
+### 2️⃣ MSI 通过 ITS 路径（LPI）
+
+PCIe Device ──MSI────▶ ITS ──▶ Redistributor ──▶ CPU
+
+时间线：
+MSI 发出 ──▶ ITS 接收
+└─▶ ITS CMDQ 异步解析命令
+└─▶ Device Table / ITT / Collection Table 查表
+└─▶ 生成 LPI 并送 Redistributor
+Redistributor ──▶ CPU 中断触发 ──▶ CPU ISR 执行
+
+
+
+特点：
+- 增加表查找和 CMDQ 排队延迟
+- 支持动态中断路由，扩展性高
+- 在高并发场景下 ISR 延迟可能稍增，但硬件可并行处理多个 MSI
+
+---
+
+### 3️⃣ 性能影响总结
+
+- **延迟**: ITS 路径略高于 GICD，几百纳秒级别取决于表查找和 CMDQ 深度  
+- **吞吐**: 对单条 MRD/MWR TLP 基本无影响，但高密度 MSI 堆积可能间接降低 CPU 响应速率  
+- **优势**: 灵活性和可扩展性，适合大核集群/NUMA 系统
+
+```
 
 ---
 
