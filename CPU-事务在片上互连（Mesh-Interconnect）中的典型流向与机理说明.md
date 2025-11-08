@@ -83,8 +83,207 @@
 | **PCIe RC / EP** | 负责外设互连与事务转发 | 系统边界 |
 | **Peer Device** | 可经 SMMU 或直连通道通信 | 外设级互访 |
 
+---
+
+**Arm 在高性能 SoC 中的两大互连体系：Coherent（一致性互连） 和 Non-Coherent（非一致性互连）**。
+
+<img width="735" height="367" alt="image" src="https://github.com/user-attachments/assets/4d691acb-0605-42a3-bac7-9d3b0adb4f58" />
+
+# Arm Neoverse Interconnect 架构概览
+
+---
+
+## 一、Coherent：一致性互连架构
+
+**模块代表：** CMN（Coherent Mesh Network） / CHI-Mesh
+
+### 🔹 特点
+
+- **最高性能级别**  
+  适用于 CPU Cache–Memory 间高频宽访问，提供极低延迟的数据一致性支持。  
+
+- **分布式系统缓存与 Snoop Filter**  
+  减少跨核访问延迟，维持全系统 Cache 一致性。  
+
+- **多芯片互连支持**  
+  通过 **CCIX / CXL** 协议实现 chip-to-chip 一致性互连。  
+
+- **支持多种高性能接口**  
+  DDR5、HBM、PCIe Gen5，以及 AMBA 总线。  
+
+### 🔹 应用场景
+
+- 高性能计算（HPC）  
+- 数据中心服务器  
+- 网络与存储基础设施  
+- 车载计算平台  
+
+### 🧠 核心概念
+
+CMN 使用 **CHI（Coherent Hub Interface）协议**，  
+通过 Mesh 拓扑将多个 CPU、缓存和外设互连，  
+实现全系统的 **Cache 一致性访问**。
+
+---
+
+## 二、Non-Coherent：非一致性互连架构
+
+**模块代表：** NIC-400 / NIC-450 / NI-700
+
+### 🔹 特点
+
+- **低延迟、高性能/功耗比（Perf/Watt）**  
+  优化功耗与带宽效率，适合中高端 SoC。  
+
+- **低面积占用**  
+  面向外设互连的轻量化 NoC 设计。  
+
+- **支持上百个设备节点连接**  
+  具备高可扩展性与可配置性。  
+
+- **基于 AMBA AXI / ACE-Lite 总线协议**  
+  提供标准化的互连方式。  
+
+### 🔹 应用场景
+
+- 通用 SoC 连接（CPU、DMA、外设控制器、视频编解码等）  
+- 不需要 Cache 一致性的通信通路。  
+
+### 🧠 核心概念
+
+**NI-700** 是面向非一致性系统的高扩展性 **Network-on-Chip (NoC)**，  
+支持 QoS、带宽分配和安全域划分，广泛用于嵌入式与消费级 SoC 平台。
+
+---
+
+## 🧭 三、总结对比
+
+| 特性 | Coherent (CMN) | Non-Coherent (NI/NIC) |
+|------|----------------|------------------------|
+| 一致性 | ✅ 支持全系统一致性 | ❌ 不保持一致性 |
+| 典型协议 | CHI / CCIX / CXL | AXI / ACE-Lite |
+| 性能 | 极高（HPC、服务器） | 高效（通用 SoC） |
+| 功耗 / 面积 | 较高 | 较低 |
+| 代表产品 | CMN-600, CMN-700 | NI-700, NIC-450 |
+| 应用领域 | 数据中心 / 服务器 / HPC | 消费级 SoC / 嵌入式平台 |
+
+---
+
+## 📘 延伸理解
+
+- **CHI-Mesh**  
+  通过 Mesh 拓扑让 CPU ↔ 外设访问路径最短化，  
+  并支持多核、NUMA、多插槽一致性架构。
+
+- **NI-700**  
+  采用 **packet-based NoC 架构**，  
+  支持可编程拓扑、QoS 优先级管理与安全域隔离。  
+
+---
+
+## 📊 CMN vs NI-700 互连结构示意图
+
+```text
+      ┌───────────────┐                      ┌───────────────┐
+      │   CMN-700     │                      │    NI-700     │
+      │ (Coherent)    │                      │ (Non-Coherent)│
+      ├───────────────┤                      ├───────────────┤
+      │               │───┐                  │               │───┐
+      │  System Cache │   │ Mesh互连结构      │ AXI Master   │    │ AXI互连结构
+      │  Snoop Filter │   │                  │  DMA/IO Bridge│   │
+      └───────────────┘   ▼                  └───────────────┘   ▼
+             ┌──────────────────┐                 ┌──────────────────┐
+             │  Memory / I/O    │                 │  Peripheral Bus  │
+             │ (DDR, PCIe, etc.)│                 │  (AXI Slaves)    │
+             └──────────────────┘                 └──────────────────┘
+
+```
+<img width="1024" height="1536" alt="image" src="https://github.com/user-attachments/assets/6ee0e72c-6579-44ef-9b82-6d691f016444" />
+---
+
+---
+## CMN Mesh 网络拓扑设计原则
+
+<img width="717" height="405" alt="image" src="https://github.com/user-attachments/assets/623fc694-eb73-4c70-86cb-e58a2f9ea07e" />
 
 
+### 1. CPU 集群与系统缓存布局建议
+
+- **小规模 Mesh（例：8 个节点）**
+  - 中间 8 个 Box 代表 Mesh Fabric  
+  - 四个系统缓存（绿色）和两个 CPU  
+  - Dynamic Shared Unit (Layer 3 Cache) 在上下两端  
+  - 优点：短跨点信号通道、减少 Mesh Fabric 面积  
+
+- **中等规模 Mesh（16–32 CPU，3x5 或 4x4 Mesh）**
+  - 系统缓存和 System Filter Home Node 放置在 Mesh 内部  
+  - CPU 集群连接在 Mesh 周边  
+  - Memory 和 IO 可通过 CPU 集群间的间隙接入  
+
+- **大规模配置（高核心数）**
+  - CPU 与 Home Node 以 Tile 配置放入 Mesh 内部  
+  - 支持更高核心数，便于芯片布局  
+  - 可复制 Tile 模板，参数化 XY 信号  
+  - Memory 与 IO 保持对称，确保缓存、请求分布均衡，减少热点  
+
+---
+
+### 2. 多芯片互连扩展
+
+- **CCIX 与 CXL Gateways**
+  - 支持多芯片模块或外部加速器/内存扩展  
+  - **CCIX**  
+    - 丰富的 Cache Coherency 操作  
+    - 更适合分布式 Layer 3 Cache 与 Snoop Filter  
+  - **CXL**  
+    - Host-based Coherency Policy  
+    - 简化设备架构，用于内存扩展或加速器模块  
+
+- **主要差异**
+  - **CXL**: CPU 访问 Page Table 来自 Host 的 SMU，Snoop Filter 在 Host  
+  - **CCIX**: Memory Home Node、Cache 和 Snoop Filter 靠近共享内存  
+
+---
+
+### 3. CMN 700 支持
+
+- 同时支持 **CCIX 和 CXL**，使用相同 PCIe Lanes  
+- 提供 CCIX Cache Transaction 超集，可利用 CXL 数据链路低延迟  
+- 单个 Cross Point 可连接：
+  - RNI → PCIe  
+  - Legacy CCIX Gateway  
+  - CXL Gateway  
+- 可通过地址哈希和 Mesh 支持，实现多 Gateway 负载均衡  
+- 支持客户首选的 Chiplet Fabric（如 UXSR、HMI 等）  
+- 通过 EDA 工具实现 CMN 700 架构设计和复制  
+
+---
+
+### 4. NI 700 非一致性网络
+
+- 完全可组合的 Non-Coherent Network on Chip  
+- 支持 AXI4/AXI5/AHB/APB 等协议打包传输  
+- 面积更小于 Hierarchical NI 450  
+- 支持多 Master / Slave，跨不同宽度、频率、电源和时钟域  
+- 配套 **Socrates U Creator** 配置工具  
+  - 支持手动和自动拓扑创建  
+
+---
+
+### 5. 学习要点总结
+
+- CPU + System Cache 的布局需根据核心数和 Mesh 尺寸优化信号延迟和面积  
+- CCIX 与 CXL 的 coherency 模型差异明显，适用场景不同  
+- CMN 700 提供多协议、多拓扑支持，可通过模板复制和参数化快速扩展  
+- NI 700 提供全新的非一致性互连方案，支持复杂多 Master / Slave 设计
+
+
+
+
+
+
+
+---
 
 ## Acknowledgements
 Thanks to the excellent explanation in [this video](https://www.youtube.com/watch?v=ydjgFatC-l0&t=624s).
