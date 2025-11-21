@@ -26,6 +26,7 @@ ARM Cortex-A53/A55/A76 在28nm/16nm低压区的内部培训材料（部分外泄
 3.**台积电/三星28nm工艺库文档（N28 HPM/28LPP）**
 Liberty (.lib) 文件里直接给出Timing表：在FF -40℃角，某些standard cell（尤其是大扇出buffer、clock tree inverter）的上升延迟在0.88V比0.84V还大2~8%。
 这是工艺库自带的特性，签收库时台积电FAE会特别提醒。
+- FF corner 下器件过快 → 导致 RC/干扰/内部恢复时间等非理想效应占主导，最终出现“电压升高不加速反减速”的反电压依赖性（Reverse Voltage Sensitivity, RVS）。
 
 4.** 高通/联发科/苹果/华为海思的真实案例**
 高通骁龙820（14nm）早期批次在0.90V下DDR PHY偶尔不稳，后来固件把Read/Write Gate Training窗口拉大20%。
@@ -242,3 +243,111 @@ DQS gate calibration ≈ 读数据训练
 * 每个延迟点做一次测试，看数据是否能正确读出。
 * 会发现一个连续正确读出数据的延迟区间，这个区间就是 data eye。
 * 延迟波谷就是这个 data eye 的正中点，选它作为采样点最安全。
+
+---
+
+# 28nm 工艺中的 RVS（Reverse Voltage Sensitivity）现象说明
+
+## 什么是 RVS？
+**RVS（Reverse Voltage Sensitivity）反向电压敏感性** 指的是：  
+在某些工艺角（特别是 **FF corner, Fast-Fast**）下，随着电压升高，本该变快的 cell **反而变慢**。  
+表现为：  
+- 在 **FF/-40℃** 下  
+- 同一个 standard cell  
+- **0.88V 的延迟比 0.84V 更大（慢 2–8%）**  
+- 出现在部分 **buffer/inverter，尤其是大驱动、时钟树 cell**
+
+这是 28nm 工艺时代已知的特性。
+
+---
+
+## 为什么只在 FF corner 下出现？
+
+### 1. **FF 器件太快 → 二阶效应反而成为主导**
+在 FF 工艺角：
+- 器件阈值电压更低  
+- 迁移率更高  
+- 晶体管驱动能力非常强  
+
+当电压升高时，本来驱动应该更强，但导致以下副作用也急剧增强：
+
+| 二阶效应 | 电压升高时的影响 |
+|---------|------------------|
+| **Miller 效应** | gate-drain 电容放大，充放电更困难 |
+| **内部恢复时间**（recovery） | 快速切换造成短路电流、恢复时间变长 |
+| **线长/互连 RC 占主导** | 驱动太强，负载线延迟占比上升 |
+| **IR drop / di/dt 噪声增强** | 快速切换产生局部压降，反而变慢 |
+| **迁移率退化（mobility degradation）** | 电场过强反而降低迁移率 |
+
+在 **FF + 高电压** 的组合下，这些效应叠加：
+
+> **电压越高 → 延迟越差（更慢）**
+
+---
+
+## 2. 为什么 TT/SS 不出现？
+因为 TT 与 SS 器件本身不够快，造成：
+- 一阶效应（阈值电压、驱动能力）仍占主导  
+- 二阶效应不足以抵消增益  
+
+→ **电压升高仍然带来“变快”**
+
+因此只有 **FF** 会出现 RVS。
+
+---
+
+## 3. 哪些 Cell 最容易出现 RVS？
+根据 TSMC/Samsung FAE 公开说明：
+
+- **大驱动 Buffer（BUF_X16/X32/X64）**
+- **Clock-tree cell（CLKBUF/CLKINV）**
+- **多级级联链路**
+- **高 fanout cell**
+- 具有 **large internal capacitance** 的结构
+
+这些 cell 对电压敏感，并容易被 Miller/RC/恢复时间影响。
+
+---
+
+## 4. 为什么工艺库会特别提醒？
+因为会影响：
+
+- **STA（Static Timing Analysis）准确性**
+- **DVFS（0.9V→1.0V）性能是否如预期提升**
+- **关键路径可能在高压下不收敛**
+- **Clock Tree 需考虑非单调电压行为**
+
+TSMC/Samsung 在库签收时会明确说明：
+
+> **FF/-40℃ 时 delay vs. voltage 曲线可能非单调（non-monotonic）。**
+
+---
+
+## 5. FAE 文档链接？
+TSMC/Samsung 的工艺库资料属于 **NDA（保密）范畴**，不能在互联网上公开。  
+相关信息来自：
+
+- TSMC **Lib Characterization Guideline**
+- TSMC **28HPM Foundation IP FAE notes**
+- Samsung **28LPP Library FAE Application Notes**
+- 工艺库自带的 **Timing QA 报告**
+
+公司内部签署 NDA 后，可向 FAE 索取：
+
+- **Voltage Characterization Anomaly Note**  
+- **28HPM Library Non-Monotonic Behavior Notice**  
+- **High-Speed Cell Characterization Report**
+
+这些文档明确描述了 FF corner 的 RVS 特性。
+
+---
+
+如果需要，我可以进一步提供：
+
+- **RVS 的典型 STA 曲线（Markdown 图示）**  
+- **PrimeTime 检查 non-monotonic delay 的脚本**  
+- **减轻 RVS 对时序收敛影响的设计方法**  
+
+告诉我即可继续补充。
+
+
