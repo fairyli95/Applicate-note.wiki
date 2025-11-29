@@ -7,27 +7,28 @@ http://cc.ee.ntu.edu.tw/~cmli/VLSItesting/
 https://github.com/NTU-LaDS-II/FAN_ATPG
 
 
-## 内存故障模型Memory Fault Models（以 RAM 为重点）
+### 内存故障模型Memory Fault Models（以 RAM 为重点）
 
-### 静态故障Static faults
+#### 静态故障Static faults
 - 单 bit 故障Single cell fault
 - 双 bit 故障Double cell fault
 - 地址译码故障Address-decoder fault
 
-### 动态故障Dynamic faults
+#### 动态故障Dynamic faults
 - 恢复类故障Recovery fault
 - 保持（泄露）类故障Retention fault
 
-## 内存测试算法Memory Test Algorithms
+### 内存测试算法Memory Test Algorithms
 
 
-## 内存故障仿真Memory Fault Simulation
+### 内存故障仿真Memory Fault Simulation
 
-## 内存测试生成Memory Test Generation
+### 内存测试生成Memory Test Generation
 
-## 内存 BIST Memory BIST
+### 内存 BIST Memory BIST
 
 ---
+
 ## RAM Fault Models
 
 - **Functional testing** is commonly used for memories  
