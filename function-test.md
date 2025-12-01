@@ -139,24 +139,24 @@ Fail log 直接定位到具体 bit 和内部网，FA 切片都不用猜！”
 | 2. Stuck-at + 关键 Transition | 40%~50% | ↓ 50% | 100% + 部分 TF | 良率稳定后日常监控 |
 | 3. 纯 Stuck-at + Cell-Aware | 35%~45% | ↓ 55% | 100% + 晶体管级 | 高端客户 / 0.01% DPM 目标 |
 
-# 读入原始 Diag_Burst（包含所有模式）
+### 读入原始 Diag_Burst（包含所有模式）
 read_patterns ddrphy0_v15_scan_Diag_Burst_*.ste1
 
-# 方法1：只保留 Stuck-at（最干净）
+### 方法1：只保留 Stuck-at（最干净）
 delete_patterns -fault_type transition_fault   # 删除所有 Transition
 delete_patterns -fault_type bridge             # 删除桥接（可选）
 delete_patterns -fault_type cell_aware         # 删除 Cell-Aware（可选）
 write_patterns stuck_only_site1.ste1 -format stil -compress
 
-# 方法2：Stuck-at + 必须的关键 TF（推荐）
+### 方法2：Stuck-at + 必须的关键 TF（推荐）
 delete_patterns -fault_type bridge
 delete_patterns -fault_type cell_aware
-# 保留高风险路径的 TF（比如 PHY 配置总线）
+### 保留高风险路径的 TF（比如 PHY 配置总线）
 write_patterns stuck_plus_critical_tf.ste1 -compress
 
-# 报告确认（必须看这行！）
+### 报告确认（必须看这行！）
 report_fault_summary -stuck_at
-# 输出示例：Stuck-at faults: 287456321 / 287456321 (100.00% detected)
+### 输出示例：Stuck-at faults: 287456321 / 287456321 (100.00% detected)
 
 **金句总结**
 “原始 Diag_Burst 是‘全家桶’，抓 Stuck-at 就像用大炮打蚊子！
