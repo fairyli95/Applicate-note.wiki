@@ -91,3 +91,19 @@
 记住：  
 **功能测试能骗人，flush test 不会骗人**。  
 先测链，再测逻辑，顺序永远不能乱！
+
+---
+<img width="848" height="753" alt="image" src="https://github.com/user-attachments/assets/18e1acd6-23c0-45a7-88a9-3fc4d5c4c5ca" />
+
+“现在想象一个 marginal defect（边缘缺陷），它只有在 power grid 刚好掉到某个特定电压（比如比标称低 30~50mV）时才会触发错误。
+传统 fault model 完全捕获不到这种缺陷，因为它根本不看电压、电流、噪声，只看 0/1 是否翻转。”
+
+**Google / Meta / Intel 现在的共识（2022~2025 主流做法）**
+
+1. 光靠高 fault coverage 已经不够了（99.99% 也没用）
+2. 必须在 SLT 阶段加入 electrical stress，常见手段：
+* 标称电压 ±50mV margin 测试
+* 故意降压 10~80mV（Intel ITC 2022 降 10mV 就抓到 SDC）
+* 高频切换大负载 pattern 制造最大 droop
+* 高温 + 低压组合（最狠）
+3. 片上电压/温度/电流传感器变得必备（用于监控和触发告警）
