@@ -378,4 +378,7 @@ RAWLANEAONN_DIG_DFE_EO_VDAC_OFST         = (cal_low<<8) | cal_high;  // ← 0x40
 > 2. 通过原始失调校准寄存器 **RAWLANEAONN_DIG_DFE_ERROR_EVEN_VDAC_OFST**、**RAWLANEAONN_DIG_DFE_ERROR_ODD_VDAC_OFST** 及 **RAWLANEAONN_DIG_DFE_EO_VDAC_OFST** 对误差采样器进行四象限手动零点校准；  
 > 3. 通过置位 **TGG_EN、EYEHE_EN、EYEHO_EN** 使能片上眼高测量功能；  
 
+---
+QoR（Quality of Result） 指系统运行或某一组参数配置下的“结果质量”，是对系统性能优劣程度的综合评价。
+
 
