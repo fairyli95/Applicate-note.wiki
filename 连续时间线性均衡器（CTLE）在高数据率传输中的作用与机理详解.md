@@ -132,3 +132,7 @@ PAD → ESD → INBUF (CTLE) → Sampler → Deskew FIFO → 数字域
 
 现在 224G SerDes 已经卷到 32-tap DFE + speculative（预测）tap，功耗占整个 RX 的 50%，但 BER 能稳到 1E-18 以下。
 
+---
+<img width="517" height="686" alt="image" src="https://github.com/user-attachments/assets/ccfd617b-f52e-4a92-a479-8ffc2583e2ff" />
+
+<img width="498" height="690" alt="image" src="https://github.com/user-attachments/assets/b4c72a2b-31c7-4b71-83de-e3ea656732ac" />
