@@ -136,3 +136,30 @@ PAD → ESD → INBUF (CTLE) → Sampler → Deskew FIFO → 数字域
 <img width="517" height="686" alt="image" src="https://github.com/user-attachments/assets/ccfd617b-f52e-4a92-a479-8ffc2583e2ff" />
 
 <img width="498" height="690" alt="image" src="https://github.com/user-attachments/assets/b4c72a2b-31c7-4b71-83de-e3ea656732ac" />
+
+<img width="552" height="791" alt="image" src="https://github.com/user-attachments/assets/2b07cbdf-7087-431b-b3e5-9d4a27682b87" />
+CTLE电路1000包括多个金属氧化物半导体场效应晶体管（MOSFET）、电阻器和一个电容器。例如，CTLE电路1000包括晶体管MP1、MP2和MP3，这些晶体管可以是p沟道MOSFET（pMOS晶体管）或其他合适的半导体器件。高电压VDD连接到源极端子之MP1、MP2、MP3和第一极板之电容器C1。MP1的栅极端子连接到电容器C1的第二极板和电阻器R2的第一端子。MP2的栅极端子连接到电阻器R2的第二端子之MP3的栅极端子连接到其漏极端子，以及一个节点Vonc，在该节点处提供第一输出电压电平。例如，节点Vonc可以连接到求和器电路704。
+
+---
+<img width="815" height="663" alt="image" src="https://github.com/user-attachments/assets/cb16f673-951a-4601-b696-41606f46d475" />
+很多人以为 CMOS 输出级就是“上面 PMOS 关、下面 NMOS 全开”或者反过来。
+其实在 10 Gb/s 以上的高速 IO 里，**预驱动器是慢慢的、连续的电压斜坡（slew-rate controlled），而不是方波**！
+也就是说，在数据从 Low → High 跳变的过程中：
+
+* 上拉 PMOS 的 Vgs 从 0 开始，连续上升（比如从 0 V → 200 mV → 400 mV → 800 mV → 1.0 V …）
+* 下拉 NMOS 的 Vgs 从 VDDQ 开始，连续下降（比如从 1.2 V → 1.0 V → 0.8 V → 0.4 V → 0 V）
+
+数据 0 → 1 跳变时：
+- 0~0.2 ns：PAD 电压几乎不动（所有 MOS 还在截止或亚阈值）
+- 0.2~0.6 ns：PAD 电压开始缓慢上升（弱反型 + 饱和区）
+- 0.6~1.0 ns：PAD 电压快速冲上去（大部分 MOS 进入线性区，阻抗最低）
+- 最后稳定在 VDDQ
+
+`高速 CMOS push-pull 输出级不是数字开关，而是一个超大宽长比的模拟可变电阻。`
+`在每次 0↔1 跳变过程中，预驱动器把上百上千根 MOS 管的 Vgs 连续扫过 0 → VDDQ，整个输出阻抗从 ∞ 连续变化到目标阻抗（34/40/48/60 Ω），因此必须扫过 MOS 管的完整连续 IV 曲线族。这就是为什么高速 TX 设计里到处是“segmented driver + calibration + FFE”的根本物理原因。`
+
+---
+DFE 的 summer 是容性负载吗？
+正确答案：
+是的，而且是纯容性负载。没有任何直流电阻路径到电源或地，电压完全靠电流舵对寄生电容的电荷注入/抽取来建立，因此对 cascode 管的输出阻抗极端敏感，settle time 直接由 ΔI 和 Rout 决定。
+<img width="1042" height="710" alt="489112425023918af82bf6dcc9fbe6ca" src="https://github.com/user-attachments/assets/d736d1ed-eefb-42f1-ba5e-64cc83444b69" />
