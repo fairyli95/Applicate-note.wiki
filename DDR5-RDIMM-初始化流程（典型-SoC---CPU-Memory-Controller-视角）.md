@@ -1,142 +1,293 @@
+# DDR5 RDIMM 初始化流程（结合协议的系统级分析）
+
+> 目标：  
+> 在 **PHY / RCD / DRAM / 控制器 / I3C** 多协议协同下，  
+> 建立 **稳定的 AC / DQ / VREF / Timing Window**，并完成全系统校准。
 
 ---
 
-## 一、上电与基础硬件初始化阶段
+## 一、上电与基础时钟建立阶段（Power & Clock Bring-up）
 
-1. **上电，等待 VDD 稳定**  
-   - 确保 VDD / VDDQ / VDDSPD 等电源满足上升斜率与稳定时间要求  
-   - 满足 JEDEC 对 RDIMM 上电时序规范  
+### 1. 上电，等待 VDD 稳定
+- 涉及电源：
+  - VDD / VDDQ / VPP / VDDSPD
+- 协议要求：
+  - 满足 JEDEC 上电时序
+  - RCD / DRAM 保持 reset 状态
 
-2. **PLL 初始化配置**  
-   - 配置 PHY / Controller / RCD / Clocking 相关 PLL  
-   - 等待 PLL Lock 稳定  
-
-3. **PHY 初始化配置**  
-   - 初始化 DDR PHY 内部状态机  
-   - 复位 RX/TX 通道、FIFO、延迟线等  
-
-4. **使能 ALERT_RX 通路**  
-   - 打通 ALERT_n 接收路径  
-   - 为后续 RCD / DRAM training 错误与返回信息做准备  
+⚠ 风险点：
+- 电源上升斜率过快/过慢 → RCD 内部状态机异常
+- VDDQ 与 VDD 不一致 → AC 接收窗口偏移
 
 ---
 
-## 二、PHY 基础校准与 IO 初始化
+### 2. PLL 初始化配置
+- PHY 内部 PLL / DLL 上锁
+- 为后续 DFI / AC / DQ 提供基准时钟
 
-5. **初始化 DQ 与 AC 的 Master Delay Line**  
-   - 用于周期性校准（Periodic Calibration）  
-   - 提供全局时间基准  
-
-6. **初始化 IO，配置 PVT 相关参数**  
-   - 根据工艺 / 电压 / 温度（PVT）设置驱动、ODT、偏置  
-   - 初始化 RX/TX 模式  
-
-7. **初始化 PTG（Pattern Generator）**  
-   - 配置 DFI 相关 delay 值  
-   - 准备后续训练与自测试激励  
-
-8. **完成 DFI_PHYUPD_REQ / ACK 握手**  
-   - Controller ↔ PHY 同步完成  
-   - 标志 PHY 初始化完成  
+⚠ 协议关联：
+- 时钟稳定是 **AC training（CS/CA）** 的前置条件
+- PLL 抖动直接影响 DCS / DCA 训练窗口
 
 ---
 
-## 三、RCD / I3C 初始化与前期 Training
+## 二、PHY / IO / PVT 基础配置阶段
 
-9. **初始化 I3C**  
-   - 建立 Controller 与 RCD 之间的 I3C 管理通道  
-
-10. **PTG 发送 PTG_RESET，拉高 DRST_N**  
-    - 释放 RCD / DRAM 复位  
-    - 模块进入可配置状态  
-
-11. **配置 ALERT_n 采样**  
-    - I3C 配置完成  
-    - Sub-channel 通过 ALERT_n 返回采样结果  
+### 3. PHY 初始化配置
+- 复位 PHY
+- 初始化 PHY FSM
+- 默认延迟链、ODT、驱动能力
 
 ---
 
-## 四、RCD 相关 Training（DDR5 RDIMM 核心）
+### 4. 使能 ALERT_RX 通路
+- DDR5 特有：
+  - **ALERT_n 是 AC training 的唯一返回通道**
+- PHY 必须提前打开 ALERT RX
 
-12. **DCS Training（Delay Control Signal）**  
-    - I3C 配置 RW02  
-    - 进入当前 DCS training 模式  
-
-13. **DCS Vref Training**  
-    - I3C 配置 RW[49:48]  
-    - 调节 RCD 内部 Vref_CS  
-
-14. **DCA Training（Delay Control Address）**  
-    - I3C 配置 RW02[3:0]  
-    - 进入当前 DCA training  
-
-15. **DCA Vref Training**  
-    - I3C 配置相关寄存器  
-    - 优化 Address/Command 接收裕度  
-
-16. **解除 RCD Block**  
-    - 完成 RCD 内部 training  
-    - 准备进入 DRAM 侧初始化  
+⚠ 关键点：
+- ALERT RX 本质是 **AC path sampling**
+- RX 未 ready → 后续 DCS / DCA 全部失败
 
 ---
 
-## 五、DRAM 初始化与 RCD 收尾配置
+### 5. 初始化 DQ / AC Master Delay Line
+- 用于：
+  - 周期性校准
+  - PVT 漂移补偿
 
-17. **DRAM 初始化配置**
-   - PTG 发送：
-     - MR5 命令  
-     - NOP 命令  
-     - MPC 命令  
-   - 完成 DRAM 基本模式设置  
-
-18. **QCS Training（Command/Control Skew）**  
-   - 校准 Command/Clock 相关偏移  
-
-19. **QCA Training（Command/Address Alignment）**  
-   - 优化 Command 与 Address 的相位关系  
-
-20. **完成 RCD 相关 Training**  
-   - 关闭 RCD Pass-Through 模式  
-   - RCD 进入正常工作状态  
+⚠ 协议层含义：
+- DDR5 不再是“一次性校准”
+- Master delay 是所有 fine delay 的基准
 
 ---
 
-## 六、DRAM PHY 侧精细 Training
+### 6. IO 初始化（PVT 相关参数）
+- Drive strength
+- Slew rate
+- ODT
+- Receiver bias
 
-21. **DRAM Gate Leveling**  
-    - 校准 DQS Gate 打开窗口  
-
-22. **DRAM Write Leveling**  
-    - 校准写时序（CK ↔ DQS）  
-
-23. **DRAM Read Leveling**  
-    - 校准读数据采样点  
-
-24. **DRAM WDQ Training**  
-    - 优化写数据 DQ 相位与幅度  
+⚠ 风险点：
+- PVT 初值偏差 → 直接导致 training window 过窄
+- 低温 / 快角尤为敏感
 
 ---
 
-## 七、初始化完成与后续操作
+## 三、DFI / 控制器接口建立阶段
 
-25. **DRAM 初始化完成**  
-    - Controller / PHY / RCD / DRAM 全链路就绪  
-
-26. **PTG 产生自测试激励或进入其他操作**  
-    - 内建测试（BIST）  
-    - 进入系统级内存访问  
+### 7. 初始化 PTG，配置 DFI delay
+- PTG = Pattern Traffic Generator
+- 配置：
+  - dfi_clk
+  - dfi_address
+  - dfi_data 对齐关系
 
 ---
 
-## 八、流程总结
+### 8. 完成 dfi_phyupd_req / ack 握手
+- DFI 协议关键同步点
+- 标志 PHY / Controller 已达成一致
 
-> DDR5 RDIMM 初始化是一个  
-> **PHY → RCD → DRAM → 协议 → 时序 → 电压**  
-> 多层耦合、强顺序依赖的复杂流程。  
->  
-> 任何一个阶段的 marginal 失效，都可能在  
-> **高温 / 低压 / 老化 / 高并发** 场景下被放大，  
-> 这也是 SLT 与系统级验证至关重要的原因。
+⚠ 若失败：
+- PHY 与控制器时序视角不一致
+- 后续所有 training 结果不可用
+
+---
+
+## 四、RCD / I3C 管理通道初始化
+
+### 9. 初始化 I3C
+- DDR5 RDIMM 的控制平面
+- 用于：
+  - 进入 training 模式
+  - 调节 RCD 内部参数（VREF、模式位）
+
+---
+
+### 10. PTG 发送 ptg_reset，拉高 drest_n
+- 解除 DRAM reset
+- RCD 开始工作
+
+---
+
+### 11. PTG 发送 ptg_esr，退出自刷新
+- DRAM 从 Idle 进入可配置状态
+
+---
+
+## 五、ALERT_n 接收与 DCS Training（CS Timing）
+
+### 12. 配置 ALERT_n 采样路径
+1) 打开 ALERT 对应 nibble RX  
+   - PHY_AC_EX_STATICEN  
+   - PHY_AC_TX_STATICEN  
+
+2) I3C 配置 RW01  
+   - 所有 sub-channel 通过 ALERT_n 返回采样结果
+
+⚠ 协议本质：
+- ALERT_n = AC training 的 **单比特反馈通道**
+
+---
+
+### 13. DCS Training（CS 延迟训练）
+
+#### 协议目标
+- 找到 **CS 相对 CK 的有效采样窗口**
+
+#### 训练机制（协议级解读）
+- PTG 构造 CS 翻转（NOP_DES）
+- PHY 扫描 CS TX delay
+- RCD 通过 ALERT_n 返回 **是否正确识别 CS**
+
+#### 窗口搜索流程
+- 找到 CS fail → pass 转折点（init）
+- 找到 pass → fail 转折点（last）
+- 最优值 = (init + last) / 2
+
+⚠ 本质：
+> **典型 AC Window Training**
+
+⚠ 易失败原因：
+- ALERT RX 抖动
+- CS slew / duty 不对称
+- 低温下 window collapse
+
+---
+
+### 14. DCS Vref Training
+- I3C RW[49:48]
+- 调节 RCD 内部 CS Vref
+- 范围：45%–97.5% VDD，步进 0.5%
+
+⚠ 协议意义：
+- CS window = timing × voltage 的二维空间
+- Vref training 用于扩大 window 高度
+
+---
+
+## 六、DCA Training（CA Timing + Voltage）
+
+### 15. DCA Training
+- 进入 CA training 模式
+- 类似 DCS，但对象是 CA bus
+
+---
+
+### 16. DCA Vref Training
+- 调节 CA Vref
+- 提高 address/command 判决稳定性
+
+⚠ AC 中最容易受 PVT 影响的阶段之一
+
+---
+
+### 17. 解除 RCD block
+- PTG 发送 MRS / NOP
+- 关闭 training 专用路径
+
+---
+
+## 七、DRAM 初始化与 DRAM 侧 Training
+
+### 18. DRAM 初始化配置
+- MRS
+- MPC
+- 基础模式建立
+
+---
+
+### 19. QCS Training
+- CK 与 CS 的精细对齐
+- DRAM 内部视角校准
+
+---
+
+### 20. QCA Training
+- CK 与 CA 的精细对齐
+
+---
+
+### 21. 关闭 RCD pass-through 模式
+- 切换到正常运行模式
+
+---
+
+### 22. DRAM Gate Leveling
+- DQS gate window 对齐
+- 解决 read data sampling 问题
+
+---
+
+### 23. Write Leveling
+- 对齐 CK → DQS
+- 写路径校准
+
+---
+
+### 24. Read Leveling
+- 对齐 DQS → DQ
+- 读路径校准
+
+---
+
+### 25. WDQ Training（DDR5 特有强化项）
+
+#### 协议目的
+- 解决 **write DQ nibble 内 skew**
+
+#### 训练流程本质
+- 扫描 TX delay
+- 写 → 读 → compare
+- 找到最小可用 delay
+
+⚠ WDQ 对：
+- DQ SI
+- IO mismatch
+- Package skew
+高度敏感
+
+---
+
+## 八、最终 DRAM Mode 配置与进入工作态
+
+### 26. DRAM Mode Register 配置
+- MR0：RL / BL
+- MR5：DM enable
+- MR8：postamble
+- Vendor-specific MR
+
+---
+
+### 27. PTG 自测试 / 正式运行
+- Memory BIST
+- OS bring-up
+- SLT stress
+
+---
+
+## 九、整体协议视角总结
+
+### 协议分层视角
+| 层级 | 角色 |
+|---|---|
+| PHY | 电气 / 延迟 / PVT |
+| DFI | 控制器 ↔ PHY |
+| I3C | RCD 控制平面 |
+| PTG | 训练激励 |
+| DRAM | 最终判决 |
+
+### 关键认知
+- DDR5 RDIMM 初始化 ≠ DRAM 初始化
+- 本质是：
+> **AC → CA → DQ → DRAM 的逐级 window 建立**
+
+---
+
+## 一句话总结
+> DDR5 RDIMM 初始化是一个 **以 ALERT_n 为唯一反馈、以 I3C 为控制平面、以 PTG 为激励源的多协议协同训练过程，任何一个环节的 PVT / jitter / skew 异常，都会导致 training fail。**
+
 
 ---
 
