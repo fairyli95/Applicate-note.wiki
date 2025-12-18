@@ -1,15 +1,15 @@
 https://www.esdunlimited.com/cdm.html
 
 
-<img width="1457" height="787" alt="image" src="https://github.com/user-attachments/assets/1e5a9c80-b3b6-4fa9-b06e-2434f7aba7e5" />
+<img width="620" height="300" alt="image" src="https://github.com/user-attachments/assets/1e5a9c80-b3b6-4fa9-b06e-2434f7aba7e5" />
 
 ### 为什么CDM ESD诱发的薄栅氧击穿通常集中在漏极侧（gate-drain overlap）？
 你提到的这句话是ESD失效分析中的经典现象，我来一步步详细解释原因（从物理结构、电场分布、电流路径三个角度），让你彻底明白。
 1. 先了解MOSFET的基本结构（以NMOS为例）
 mdpi.comkynix.comventronchip.com
-<img width="3101" height="1925" alt="image" src="https://github.com/user-attachments/assets/9cafd0c2-1a61-4a95-bf60-a575d2e1b25c" />
-<img width="425" height="311" alt="image" src="https://github.com/user-attachments/assets/57bfe14f-1f0a-4c19-a864-b5f50387245e" />
-<img width="542" height="363" alt="image" src="https://github.com/user-attachments/assets/bcd8e9ee-3091-40fc-8b8f-0e188b527045" />
+<img width="620" height="300" alt="image" src="https://github.com/user-attachments/assets/9cafd0c2-1a61-4a95-bf60-a575d2e1b25c" />
+<img width="225" height="111" alt="image" src="https://github.com/user-attachments/assets/57bfe14f-1f0a-4c19-a864-b5f50387245e" />
+<img width="242" height="163" alt="image" src="https://github.com/user-attachments/assets/bcd8e9ee-3091-40fc-8b8f-0e188b527045" />
 
 栅极（Gate）：多晶硅或金属层，上面覆盖很薄的栅氧（gate oxide）（先进工艺中只有1-3nm厚）。
 源极（Source）和漏极（Drain）：重掺杂的n+区。
@@ -18,9 +18,11 @@ mdpi.comkynix.comventronchip.com
 
 输出晶体管（output driver，如I/O缓冲器中的大nMOS）面积很大（宽长比W/L很大），所以栅极总长度很长，寄生电容（尤其是栅-漏电容Cgd）也很大。
 2. 为什么电场最强在漏极侧？
+
 mdpi.comlink.springer.com
-<img width="1902" height="1234" alt="image" src="https://github.com/user-attachments/assets/85a3c940-26dc-4c26-842d-86f432c61955" />
-<img width="685" height="507" alt="image" src="https://github.com/user-attachments/assets/d3c57f42-31cd-4d54-8adb-a7257f0bd55f" />
+
+<img width="500" height="304" alt="image" src="https://github.com/user-attachments/assets/85a3c940-26dc-4c26-842d-86f432c61955" />
+<img width="485" height="287" alt="image" src="https://github.com/user-attachments/assets/d3c57f42-31cd-4d54-8adb-a7257f0bd55f" />
 
 在ESD事件（尤其是CDM快速瞬态）中：
 
@@ -42,10 +44,10 @@ mdpi.comlink.springer.com
 
 4. 实际失效表现：击穿后损伤集中在漏极侧
 ietresearch.onlinelibrary.wiley.comietresearch.onlinelibrary.wiley.comresearchgate.netresearchgate.net
-<img width="1800" height="1433" alt="image" src="https://github.com/user-attachments/assets/dc1f9375-a2f2-46f8-a38e-2e802c230b25" />
-<img width="1800" height="1376" alt="image" src="https://github.com/user-attachments/assets/02552aa2-41df-40ca-89a3-4108348b87ad" />
-<img width="737" height="522" alt="image" src="https://github.com/user-attachments/assets/7f5a1a73-ac1e-4186-86d7-647f0c7e5c96" />
-<img width="706" height="387" alt="image" src="https://github.com/user-attachments/assets/e49c43ff-2dd0-46fd-946a-640067acaef9" />
+<img width=“400" height="233" alt="image" src="https://github.com/user-attachments/assets/dc1f9375-a2f2-46f8-a38e-2e802c230b25" />
+<img width="400" height="276" alt="image" src="https://github.com/user-attachments/assets/02552aa2-41df-40ca-89a3-4108348b87ad" />
+<img width="337" height="202" alt="image" src="https://github.com/user-attachments/assets/7f5a1a73-ac1e-4186-86d7-647f0c7e5c96" />
+<img width="306" height="187" alt="image" src="https://github.com/user-attachments/assets/e49c43ff-2dd0-46fd-946a-640067acaef9" />
 
 
 
