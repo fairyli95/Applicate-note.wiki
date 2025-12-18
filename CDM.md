@@ -45,7 +45,7 @@ mdpi.comlink.springer.com
 4. 实际失效表现：击穿后损伤集中在漏极侧
 ietresearch.onlinelibrary.wiley.comietresearch.onlinelibrary.wiley.comresearchgate.netresearchgate.net
 
-<img width=“400" height="233" alt="image" src="https://github.com/user-attachments/assets/dc1f9375-a2f2-46f8-a38e-2e802c230b25" />
+<img width="400" height="233" alt="image" src="https://github.com/user-attachments/assets/dc1f9375-a2f2-46f8-a38e-2e802c230b25" />
 <img width="400" height="276" alt="image" src="https://github.com/user-attachments/assets/02552aa2-41df-40ca-89a3-4108348b87ad" />
 <img width="337" height="202" alt="image" src="https://github.com/user-attachments/assets/7f5a1a73-ac1e-4186-86d7-647f0c7e5c96" />
 <img width="306" height="187" alt="image" src="https://github.com/user-attachments/assets/e49c43ff-2dd0-46fd-946a-640067acaef9" />
