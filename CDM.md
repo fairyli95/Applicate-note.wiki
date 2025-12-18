@@ -21,8 +21,8 @@ mdpi.comkynix.comventronchip.com
 
 mdpi.comlink.springer.com
 
-<img width="500" height="304" alt="image" src="https://github.com/user-attachments/assets/85a3c940-26dc-4c26-842d-86f432c61955" />
-<img width="485" height="287" alt="image" src="https://github.com/user-attachments/assets/d3c57f42-31cd-4d54-8adb-a7257f0bd55f" />
+<img width="400" height="254" alt="image" src="https://github.com/user-attachments/assets/85a3c940-26dc-4c26-842d-86f432c61955" />
+<img width="385" height="247" alt="image" src="https://github.com/user-attachments/assets/d3c57f42-31cd-4d54-8adb-a7257f0bd55f" />
 
 在ESD事件（尤其是CDM快速瞬态）中：
 
