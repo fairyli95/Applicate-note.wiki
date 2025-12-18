@@ -7,7 +7,7 @@ https://www.esdunlimited.com/cdm.html
 你提到的这句话是ESD失效分析中的经典现象，我来一步步详细解释原因（从物理结构、电场分布、电流路径三个角度），让你彻底明白。
 1. 先了解MOSFET的基本结构（以NMOS为例）
 mdpi.comkynix.comventronchip.com
-<img width="520" height="220" alt="image" src="https://github.com/user-attachments/assets/9cafd0c2-1a61-4a95-bf60-a575d2e1b25c" />
+<img width="420" height="220" alt="image" src="https://github.com/user-attachments/assets/9cafd0c2-1a61-4a95-bf60-a575d2e1b25c" />
 <img width="225" height="111" alt="image" src="https://github.com/user-attachments/assets/57bfe14f-1f0a-4c19-a864-b5f50387245e" />
 <img width="242" height="163" alt="image" src="https://github.com/user-attachments/assets/bcd8e9ee-3091-40fc-8b8f-0e188b527045" />
 
