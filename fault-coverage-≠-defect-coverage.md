@@ -11,25 +11,25 @@ https://www.youtube.com/watch?v=RHE6Wohb_ac
 * 实际中DL远高于理论，因为真实缺陷多样。
 
 **实验证据（Stanford CRC Murphy实验）**
-测试了约5.5K chips（5500颗芯片）。
-发现116颗defective chips（有物理缺陷的芯片）。
-即使使用多种100% SSF (Single Stuck-at Fault) test sets（单固定故障模型下100%覆盖的测试集），仍有最多6颗defective chips逃逸（escaped）。
-这说明：100% FC 不保证0 DPM，测试逃逸（test escapes）真实存在。
+* 测试了约5.5K chips（5500颗芯片）。
+* 发现116颗defective chips（有物理缺陷的芯片）。
+* 即使使用多种100% SSF (Single Stuck-at Fault) test sets（单固定故障模型下100%覆盖的测试集），仍有最多6颗defective chips逃逸（escaped）。
+* 这说明：100% FC 不保证0 DPM，测试逃逸（test escapes）真实存在。
 
 **逃逸例子：High impedance bridging defect（高阻抗桥接缺陷）**
-桥接（bridging）发生在两条线间短路，但电阻很高（不是理想0Ω）。
-导致abnormal static current（静态电流异常升高，可用IDDQ测试检测）。
-但在Boolean testing（纯逻辑/功能测试，电压域0/1判断）中往往不可检测（may not be detectable），因为电压摆幅仍接近正常逻辑电平，没有明显的逻辑错误。
-这类缺陷常见于现代/亚微米工艺，尤其桥接电阻在几kΩ~MΩ范围时。
+* 桥接（bridging）发生在两条线间短路，但电阻很高（不是理想0Ω）。
+* 导致abnormal static current（静态电流异常升高，可用IDDQ测试检测）。
+* 但在Boolean testing（纯逻辑/功能测试，电压域0/1判断）中往往不可检测（may not be detectable），因为电压摆幅仍接近正常逻辑电平，没有明显的逻辑错误。
+* 这类缺陷常见于现代/亚微米工艺，尤其桥接电阻在几kΩ~MΩ范围时。
 
 <img width="907" height="417" alt="image" src="https://github.com/user-attachments/assets/3efeaa5b-de6b-4af2-9a57-1ef9f2619f2a" />
 
 **核心图示解读**
-左圈：Total faults（stuck-at等模型化的故障）→ Detected faults（测试覆盖的部分）。
-Fault Coverage = Detected faults / Total faults。
-右圈：Total defects（真实物理缺陷，数量未知=?）→ 包括stuck-at能模型的，也包括桥接、开路、延迟、电阻性等无法完美模型的。
-Defect Coverage（真实缺陷覆盖率） << Fault Coverage。
-因此，即使Fault Coverage=100%，Defect Coverage仍远低于100%，导致DPM>0。
+* 左圈：Total faults（stuck-at等模型化的故障）→ Detected faults（测试覆盖的部分）。
+* Fault Coverage = Detected faults / Total faults。
+* 右圈：Total defects（真实物理缺陷，数量未知=?）→ 包括stuck-at能模型的，也包括桥接、开路、延迟、电阻性等无法完美模型的。
+* Defect Coverage（真实缺陷覆盖率） << Fault Coverage。
+* 因此，即使Fault Coverage=100%，Defect Coverage仍远低于100%，导致DPM>0。
 
 
 **为什么这对航天芯片很重要？**
@@ -37,12 +37,12 @@ Defect Coverage（真实缺陷覆盖率） << Fault Coverage。
 
 Stuck-at 100% FC 只是baseline，不够。
 需要补充：
-IDDQ测试：检测高阻桥接、漏电等静态电流异常（但在深亚微米工艺中IDDQ有效性下降）。
-Delay fault测试（at-speed、path delay）。
-N-detect（每个stuck-at故障被多次检测，提高fortuitous detection）。
-Gate-exhaustive 或 small-delay defect 测试（Stanford CRC后续ELF35/ELF18实验显示更有效）。
-Burn-in + 低温/高温功能测试（结合我们之前讨论的低温chamber）。
-Defect-oriented测试 而非纯fault-model。
+* IDDQ测试：检测高阻桥接、漏电等静态电流异常（但在深亚微米工艺中IDDQ有效性下降）。
+* Delay fault测试（at-speed、path delay）。
+* N-detect（每个stuck-at故障被多次检测，提高fortuitous detection）。
+* Gate-exhaustive 或 small-delay defect 测试（Stanford CRC后续ELF35/ELF18实验显示更有效）。
+* Burn-in + 低温/高温功能测试（结合我们之前讨论的低温chamber）。
+* Defect-oriented测试 而非纯fault-model。
 
 
 学习要点总结
