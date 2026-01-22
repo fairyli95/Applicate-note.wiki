@@ -86,3 +86,19 @@
 [End]
 
 ```
+---
+``` text
+RX Term 偏差
+   ↓
+阻抗失配（Γ ≠ 0）
+   ↓
+反射 / 波形畸变
+   ↓
+ISI ↑  + 抖动 ↑
+   ↓
+EQ 训练统计量被污染
+   ↓
+EQ 误收敛 / 亚稳收敛
+   ↓
+Gen3/4 retrain / link down / lane drop
+```
