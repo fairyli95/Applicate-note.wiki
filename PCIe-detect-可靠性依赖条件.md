@@ -102,3 +102,61 @@ EQ 误收敛 / 亚稳收敛
    ↓
 Gen3/4 retrain / link down / lane drop
 ```
+
+---
+``` text
+RX Term 偏大
+  → 反射减弱但幅度下降
+  → CTLE boost 拉高
+  → 高频噪声也被放大
+  → DFE tap 权重异常
+
+RX Term 偏小
+  → 反射增强
+  → DFE 试图“消反射”
+  → Tap 超限
+  → 亚稳收敛
+
+```
+---
+``` text
+RX Term 偏差
+  ↓
+反射 / 阻抗失配
+  ↓
+ISI（跨 bit 记忆）
+  ↓
+阈值交叉时间漂移
+  ↓
+抖动分布拉长
+  ↓
+EQ 训练统计被污染
+  ↓
+误收敛 / 亚稳收敛
+  ↓
+量产概率性 fail
+
+```
+
+---
+
+``` text
+CP:
+  ├─ Bias / Iref 分布
+  ├─ RX DC proxy
+  └─ σ-based guardband
+        ↓
+FT:
+  ├─ 冷/热 corner
+  └─ leakage skew check
+        ↓
+SLT:
+  ├─ 多次 retrain
+  ├─ Pattern stress
+  └─ T/V 交叉点
+        ↓
+System:
+  ├─ EQ 收敛保护
+  ├─ RX Term trim 兜底
+  └─ 降阶策略
+```
