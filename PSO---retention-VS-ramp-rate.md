@@ -34,7 +34,7 @@ clock tree 提前启动
 
 * 导致 power domain FSM 错乱
 
-**五、ARM 官方一般要求**
+**ARM 官方一般要求**
 
 ARM CPU 一般对 ramp 有明确要求，例如：
 
@@ -46,7 +46,7 @@ ARM CPU 一般对 ramp 有明确要求，例如：
 
 * 不保证 retention 正确恢复
 
-**二、Retention 的本质是什么？**
+**Retention 的本质是什么？**
 它是一个特殊结构的触发器（flip-flop）。
 
 普通寄存器结构：
