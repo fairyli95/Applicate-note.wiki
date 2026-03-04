@@ -149,3 +149,9 @@ save 信号 timing 错
 * 冷启动概率异常
 
 * 低温更明显
+
+---
+
+<img width="400" height="300" alt="image" src="https://github.com/user-attachments/assets/79d4976d-bfc7-45b9-a837-9b3f22eae6c3" />
+<img width="482" height="271" alt="image" src="https://github.com/user-attachments/assets/6778b87f-170a-44a5-9287-0864e4217366" />
+
