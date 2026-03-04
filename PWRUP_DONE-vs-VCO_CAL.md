@@ -17,7 +17,92 @@
 
 **上电失败专项诊断：**
 [插入前面的诊断流程图和案例]
+---
+#### 9.4.1.2 RX Power状态机诊断流程
 
+```
+
+当发现RX_VCO_CAL_DONE = 0时，需要系统化追溯为什么RX路径没有启动。
+
+**诊断层级架构：**
+
+Layer 1: Lane使能与配置
+  ↓
+Layer 2: RX Power状态机 ← 核心
+  ↓
+Layer 3: Power前提条件
+  ↓
+Layer 4: 物理层硬件检查
+
+**Layer 2核心寄存器：**
+
+RAWLANEN_DIG_FSM_RX_PWRSM_STATE (0x2(N*2+0)6C)
+- 显示RX Power状态机当前状态
+- 正常应在P0_ACTIVE (0x02)
+- 如果卡在P0_ENTRY或RESET，检查Layer 3
+
+```
+
+```
+第1优先级: INIT_PWRUP_DONE
+    ↓
+第2优先级: RX_PWRSM_STATE
+    ↓
+第3优先级: RX_VCO_CAL_DONE
+    ↓
+第4优先级: MPLL/Bandgap/RTUNE
+    ↓
+第5优先级: CDR_LOCK
+    ↓
+第6优先级: 均衡参数
+    ↓
+最后优先级: VDAC Offset ← 特殊场景才需要
+
+```
+
+
+**完整诊断流程：**
+[插入前面的诊断流程图]
+
+**典型案例：**
+[插入案例1、2、3]
+```
+
+---
+
+## 🎯 总结
+
+### **核心诊断寄存器优先级**
+
+| 优先级 | 寄存器 | 地址 | 为什么重要 |
+|--------|--------|------|------------|
+| **#1** | **RX_PWRSM_STATE** | **0x2(N*2+0)6C** | **最直接指示RX路径是否启动** |
+| **#2** | **MPLL_STATUS** | **0x15B** | **RX时钟源，最常见的失败点** |
+| #3 | BG_STATE_STATUS | 0x0075 | 基准电压，系统级依赖 |
+| #4 | RTUNE_STATUS | 0x15C | 校准完成标志 |
+| #5 | PORT_LINK_CTRL | Port Logic | 软件配置检查 |
+
+### **诊断决策树精简版**
+
+``` text
+RX_VCO_CAL_DONE = 0
+    ↓
+读 RX_PWRSM_STATE
+    ↓
+┌───────┴───────┐
+RESET/P0_ENTRY  P0_ACTIVE
+    ↓              ↓
+读MPLL_STATUS   VCO电路问题
+    ↓
+MPLL Lock?
+    ↓
+┌───┴───┐
+No      Yes
+↓        ↓
+MPLL问题  读Bandgap/RTUNE
+
+```
+---
 
 # DPPM测试伪代码
 def test_phy_powerup():
