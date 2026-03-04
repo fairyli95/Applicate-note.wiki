@@ -384,3 +384,382 @@ RMA分析：
 - 设计改进：VCO温度补偿
 - Workaround：低温下使用不同的MPLL配置
 ```
+def measure_vco_calibration_time(lane):
+    """测量VCO校准耗时（工艺监控）"""
+    
+    addr = 0x1000 + (lane * 0x200) + 0x90
+    
+    # 触发校准（通过复位VCO）
+    trigger_vco_recalibration(lane)
+    
+    start_time = get_time()
+    timeout = 100  # 100ms timeout
+    
+    while get_time() - start_time < timeout:
+        vco_stat1 = read_register(addr)
+        cal_done = (vco_stat1 >> 7) & 0x1
+        
+        if cal_done == 1:
+            cal_time = get_time() - start_time
+            log(f"Lane {lane}: VCO cal time = {cal_time}ms")
+            
+            # DPPM数据记录
+            record_to_database(lane, cal_time)
+            
+            # 判定
+            if cal_time < 30:
+                return PASS  # 正常
+            elif cal_time < 50:
+                return WARN  # 边缘
+            else:
+                return FAIL  # 过慢
+        
+        wait(5ms)
+    
+    log(f"Lane {lane}: VCO calibration TIMEOUT!")
+    return FAIL
+```
+
+#### **DPPM判定标准**
+
+| 监控项 | 正常 | 告警 | Fail | 根因指向 |
+|--------|------|------|------|----------|
+| **CAL_DONE位** | =1 | - | =0且timeout | VCO校准失败 |
+| **校准时间** | <30ms | 30-50ms | >50ms | VCO工艺corner偏差 |
+| **FSM卡死** | 到达DONE状态 | - | 卡在中间状态 | 状态机bug/电路故障 |
+| **批次一致性** | σ<10ms | σ>15ms | σ>30ms | 工艺不均匀 |
+
+#### **数据记录要求**
+```
+每颗芯片记录：
+1. 各Lane的VCO_CAL_DONE状态（0/1）
+2. 各Lane的校准时间（如果成功）
+3. 各Lane的FSM_STATE（如果失败）
+4. 温度、电压条件
+
+批次统计：
+1. 平均校准时间 ± σ
+2. 失败率
+3. 温度相关性分析
+```
+
+---
+
+## 🔍 RMA分析价值：5/5星（特定场景）
+
+### **RMA重要性：高（CDR问题的核心诊断点）**
+
+### 🎯 **什么时候必须读这个寄存器？**
+
+#### **场景1：CDR锁定失败 - VCO根因定位**
+```
+故障现象：
+- CDR Lock = 0（主要症状）
+- Link训练卡在Polling或Recovery
+- 频繁进Recovery.RcvrLock
+
+RMA诊断流程：
+┌────────────────────────────┐
+│ 读取CDR Lock状态           │
+│ (LANEN_DIG_RX_CDR_LOCK)    │
+└────────────────────────────┘
+            ↓
+        CDR Lock = 0
+            ↓
+┌────────────────────────────┐
+│ 读取RX_VCO_STAT_1          │ ← 关键步骤！
+└────────────────────────────┘
+            ↓
+    VCO_CAL_DONE = ?
+            ↓
+    ┌───────┴───────┐
+    0               1
+    ↓               ↓
+ VCO校准失败      VCO校准成功
+    ↓               ↓
+  根因A           根因B
+```
+
+**根因A：VCO校准失败**
+```
+RX_VCO_CAL_DONE = 0
+
+进一步检查：
+1. 读取FSM_STATE（Bit[3:0]）
+   → 状态机卡在哪个状态？
+   
+   FSM状态解码（典型值）：
+   0x0: IDLE（空闲）
+   0x1: RESET（复位）
+   0x2: COARSE_CAL（粗调）
+   0x3: FINE_CAL（细调）
+   0x4: DONE（完成）
+   0x5-0xF: 中间状态或错误状态
+
+2. 如果卡在COARSE_CAL：
+   → VCO粗调失败
+   → 可能原因：
+      - VCO频率范围不够（设计问题）
+      - VCO控制电压异常
+      - 参考时钟频率错误
+
+3. 如果卡在FINE_CAL：
+   → VCO细调失败
+   → 可能原因：
+      - 校准算法收敛问题
+      - VCO增益异常
+      
+4. 如果在IDLE或RESET：
+   → VCO没有启动校准
+   → 可能原因：
+      - Power状态机问题
+      - VCO电源未上电
+      - 使能信号未到达
+
+硬件检查：
+- 用示波器测VCO控制电压
+- 检查VCO电源（VDDA_VCO）
+- 测量参考时钟频率
+```
+
+**根因B：VCO校准成功但CDR仍失锁**
+```
+RX_VCO_CAL_DONE = 1
+
+说明VCO本身OK，问题在：
+1. VCO频率虽然校准但偏离太多
+   → 读取RX_VCO_STAT_2查看VCO频率码
+   → 码值饱和或接近边界
+   
+2. CDR环路增益问题
+   → 检查CDR Gain设置
+   → PPM容忍度不够
+   
+3. 输入信号质量太差
+   → 检查RX均衡参数
+   → 测量输入眼图
+   
+4. 参考时钟抖动过大
+   → 用频谱仪测参考时钟
+```
+
+---
+
+#### **场景2：温度敏感的CDR问题**
+```
+故障现象：
+- 室温CDR正常锁定
+- 低温（<0°C）或高温（>85°C）CDR失锁
+- 温度恢复后CDR自动恢复
+
+RMA价值：VCO是温度最敏感的电路
+
+温度Sweep测试：
+温度    VCO_CAL_DONE    校准时间    FSM_STATE
+-20°C        0          TIMEOUT      0x2 (卡COARSE_CAL)
+0°C          1          85ms         0x4 (DONE)
+25°C         1          35ms         0x4 (DONE)
+85°C         1          55ms         0x4 (DONE)
+100°C        0          TIMEOUT      0x2 (卡COARSE_CAL)
+
+分析：
+1. 极端温度下VCO校准超时
+2. 卡在COARSE_CAL说明粗调范围不够
+3. 温度导致VCO频率偏移超出校准范围
+
+根因：
+- VCO温度系数过大
+- 校准算法没有温度补偿
+- VCO设计裕量不足
+
+解决：
+- 设计改进：温度补偿VCO
+- Workaround：限制工作温度范围
+- 或在极端温度下使用不同的VCO配置
+```
+
+---
+
+#### **场景3：频繁重校准（运行中失锁）**
+```
+故障现象：
+- Link建立后运行一段时间
+- CDR频繁失锁重锁
+- LTSSM频繁进Recovery.RcvrLock
+
+RMA分析：监控VCO连续校准行为
+
+读取寄存器：
+1. RX_VCO_CONTCAL_EN (Bit[6])
+   → 如果=1，连续校准已启用
+   → 如果=0，应该是一次性校准
+
+2. 连续读取VCO_CAL_DONE
+   → 如果频繁0→1→0→1跳变
+   → 说明VCO在重复校准
+
+3. 读取RX_VCO_STAT_2（频率码寄存器）
+   → 观察VCO频率码的变化
+   → 如果频率码漂移>10%
+   → VCO不稳定
+
+可能根因：
+1. VCO自由振荡频率漂移（温度/电压）
+2. 参考时钟频率不稳定
+3. VCO电源噪声
+4. VCO电路老化
+
+验证方法：
+- 用频谱仪测VCO输出频率稳定性
+- 监控VCO电源纹波
+- 长时间记录VCO频率码变化
+```
+
+---
+
+#### **场景4：部分Lane VCO失败**
+```
+故障现象：
+- x16 Link降至x8
+- 某些Lane无法工作
+
+RMA第一步：读所有Lane的VCO状态
+
+示例结果：
+Lane 0: VCO_CAL_DONE=1, FSM=0x4 ✅
+Lane 1: VCO_CAL_DONE=1, FSM=0x4 ✅
+Lane 2: VCO_CAL_DONE=0, FSM=0x2 ❌ ← 问题Lane
+Lane 3: VCO_CAL_DONE=1, FSM=0x4 ✅
+...
+
+立即定位：Lane 2 VCO校准失败
+
+Lane 2深度分析：
+1. 检查Lane 2的参考时钟
+   → 是否与其他Lane共享？
+   → 时钟分配网络是否有问题？
+
+2. 检查Lane 2的VCO电源
+   → 用示波器测VDDA_VCO
+   → 是否有压降或噪声？
+
+3. 检查Lane 2的VCO控制电压
+   → 测量Vtune引脚
+   → 是否在合理范围（0.3-0.9V）？
+
+4. 硬件缺陷排查
+   → VCO电路缺陷
+   → 校准DAC故障
+   → 状态机bug
+```
+
+---
+
+## 📊 与其他寄存器的组合诊断
+
+### **CDR问题完整诊断矩阵**
+
+| CDR Lock | VCO_CAL_DONE | VCO_FSM_STATE | 诊断结论 | 下一步 |
+|----------|--------------|---------------|----------|--------|
+| 0 | 0 | 0x0-0x1 | VCO未启动 | 检查Power状态机 |
+| 0 | 0 | 0x2 | VCO粗调失败 | 检查参考时钟、VCO范围 |
+| 0 | 0 | 0x3 | VCO细调失败 | 检查VCO增益、算法 |
+| 0 | 1 | 0x4 | VCO OK，CDR问题 | 检查CDR参数、输入信号 |
+| 1 | 1 | 0x4 | 正常 | - |
+| 1 | 0 | - | 异常状态！ | VCO在运行中重校准 |
+
+### **寄存器读取优先级（CDR失锁时）**
+```
+CDR Lock = 0 时的诊断顺序：
+
+Priority 1（立即读取）：
+1. RX_VCO_STAT_1 (0x1N90) ← 本寄存器
+   → 检查VCO_CAL_DONE和FSM_STATE
+
+Priority 2（如果VCO_CAL_DONE=1）：
+2. RX_VCO_STAT_2 (0x1N91)
+   → 检查VCO频率码
+3. CDR相关参数
+4. RX均衡参数
+
+Priority 3（如果VCO_CAL_DONE=0）：
+5. Power状态机
+6. 参考时钟检查
+7. VCO电源测量
+```
+
+---
+
+## 💡 实战案例
+
+### **案例1：随机CDR失锁**
+```
+客户报告：
+- Link偶尔失锁
+- 发生概率约5%
+- 重启可恢复
+
+RMA过程：
+Step 1: 复现问题并记录
+- 反复上电100次
+- 记录每次的VCO状态
+
+数据分析：
+成功启动（95次）：
+- VCO_CAL_DONE = 1
+- FSM_STATE = 0x4
+- 校准时间 = 35 ± 5ms
+
+失败启动（5次）：
+- VCO_CAL_DONE = 0
+- FSM_STATE = 0x2（卡在COARSE_CAL）
+- 超时 >100ms
+
+关键发现：
+失败时温度分布：
+- 3次发生在冷启动（芯片温度<30°C）
+- 2次发生在热启动后立即冷启动
+
+根因：
+- VCO冷启动时频率偏移大
+- COARSE_CAL的搜索范围刚好在边界
+- 部分corner下搜索不到
+
+解决方案：
+- 扩大VCO COARSE_CAL搜索范围
+- 或增加校准重试次数
+- 或预热VCO（dummy校准）
+```
+
+### **案例2：批次性VCO问题**
+```
+DPPM发现：
+- 某批次VCO校准失败率3%（正常<0.1%）
+
+RMA批次分析：
+统计该批次所有芯片的VCO校准时间：
+
+正常批次分布：
+- 均值：35ms
+- σ：5ms
+- 范围：25-45ms
+
+问题批次分布：
+- 均值：45ms ← 偏高
+- σ：15ms ← 过大
+- 范围：30-80ms
+- 3%超时失败
+
+进一步分析失败样品：
+- 全部失败在Lane 8-15（高Lane编号）
+- 全部FSM卡在0x2（COARSE_CAL）
+- Wafer Map显示失败芯片集中在边缘
+
+工艺根因：
+- Wafer边缘VCO电感值偏移
+- 导致自由振荡频率超出COARSE_CAL范围
+- 建议Fab检查VCO电感刻蚀工艺
+
+价值：
+- 定位系统性工艺问题
+- 避免整批质量风险
