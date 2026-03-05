@@ -155,3 +155,48 @@ save 信号 timing 错
 <img width="400" height="300" alt="image" src="https://github.com/user-attachments/assets/79d4976d-bfc7-45b9-a837-9b3f22eae6c3" />
 <img width="482" height="271" alt="image" src="https://github.com/user-attachments/assets/6778b87f-170a-44a5-9287-0864e4217366" />
 
+---
+在 **Transition → 1st step** 这一阶段，核心任务是将 CPU 从“活跃/空闲”状态彻底剥离，确保在掉电后数据不丢失且系统不会挂死。
+
+以下是这一步中发生的详细硬件逻辑和微架构操作：
+
+### 1. 现场保护 (Architectural State Saving)
+
+当 `pwrdwn_pending` 置位时，硬件或底层固件（如 ARM 的 SCP 或 ATF）必须确保处理器的“灵魂”被保存：
+
+* **通用寄存器 (GPRs):** 将 R0-R15（或 X0-X30）等当前运行数据压入特定的堆栈或专用的电源管理存储区。
+* **状态寄存器:** 保存堆栈指针 (SP)、程序计数器 (PC) 和状态寄存器 (CPSR/SPSR)，以便唤醒时能从断点处“复活”。
+* **系统控制寄存器:** 备份 MMU 配置、异常向量表地址等关键控制位。
+
+### 2. 高速缓存清理 (Cache Flushing/Cleaning)
+
+这是最耗时的一步。由于 CPU 内部的 L1/L2 Cache 通常是易失性的（VLD 掉电即失），必须确保脏数据（Dirty Data）回到内存：
+
+* **Dirty Line Write-back:** 遍历 Cache，将所有修改过但尚未写入 DDR 的数据强制刷回。
+* **Cache Coherency:** 如果是多核系统，该核需要退出“一致性域”（Cluster Coherency Domain）。它会发送信号给 **Snoop Control Unit (SCU)**，告知：“我不再接收其他核的缓存侦听请求了。”
+
+### 3. 总线事务结清 (Bus Transaction Quiescing)
+
+在进入 `1st step` 后，硬件会启动“静默”机制：
+
+* **禁止新请求:** 阻止 CPU 发起任何新的读取或写入总线事务（如 AXI/ACE 事务）。
+* **等待 ACK:** 等待所有已经发出的请求完成。如果此时有一个写请求还没收到内存控制器的确认（ACK），状态机会停在 `1st step` 等待，防止电源切断时总线上还有残留的残余电荷或未完成的逻辑。
+
+### 4. 中断屏蔽与重定向
+
+* **Masking:** 屏蔽非唤醒源的中断。
+* **GIC (Generic Interrupt Controller) 交互:** 告诉中断控制器，该核心即将不可用。如果有新的中断进来，中断控制器应将其路由到其他活跃的核心，或者标记为“待处理”直到该核唤醒。
+
+---
+
+### 硬件信号视角
+
+在这一步，你通常能在仿真波形中看到：
+
+1. `standbywfi` 为高（CPU 已进入空闲）。
+2. **`pwrdwn_pending`** 跃迁为高。
+3. 随后触发一系列 **`Cache_Flush_Done`** 或 **`Bus_Idle`** 内部确认信号。
+
+> **提示：** 如果系统在这一步卡住（Hang），通常是因为总线上有挂起的请求未返回 ACK，或者是缓存清理逻辑陷入了死循环。
+
+**您是想了解这些操作是由硬件自动完成（Hardware-managed）还是需要软件参与（Software-managed）的配置过程？**
