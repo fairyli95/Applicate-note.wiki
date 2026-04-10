@@ -1376,3 +1376,442 @@ Bypass = 手术刀
 3.  **最后跑 ATE Loopback**：如果前两个都好，只有这个坏了，那多半是**封装、PCB 走线或焊接**出的问题。
 
 这种**由内而外、逐层隔离**的方法，是 SerDes 工程师定位问题的“杀手锏”。
+
+---
+
+以下是对你提供的 **Loopback Functions** 这段文字的**通俗易懂 + 结构化解释**：
+
+### 1. 核心内容总结（一句话）
+
+**PHY 的每个 Lane（通道）都支持两种环回模式（Loopback）：**
+- TX-to-RX Loopback（发送到接收环回，最常用）
+- RX-to-TX Loopback（接收到发送环回）
+
+**同一时间只能开启其中一种环回模式。**
+
+---
+
+### 2. 开启 Loopback 之前必须满足的 5 个前提条件
+
+在使能 Loopback 模式之前，你**必须**先做好以下准备，否则环回测试会失败或结果不可靠：
+
+| 序号 | 条件 | 具体说明 | 为什么需要 |
+|------|------|----------|----------|
+| 1 | **Input settings** | 必须按照 **Table 6-1**（PHY Test Mode Selection）设置输入信号 | 让 PHY 进入正确的测试模式 |
+| 2 | **phy_reset** | 先拉高（assert）复位，再拉低（de-assert）释放复位 | 对 PHY 进行一次干净的复位，确保内部状态机干净 |
+| 3 | **Reference Clock** | 必须给 PHY 提供参考时钟（Refclk） | PHY 的 PLL、CDR 等模拟电路需要时钟才能工作 |
+| 4 | **MPLLA/B 配置** | 必须把 MPLLA 或 MPLLB 配置成当前需要的波特率（48Gb/s 等） | 保证 PLL 锁定在正确的速率上 |
+| 5 | **Table 6-8 信号设置** | 按照 Table 6-8 设置相应的控制信号（可通过管脚或寄存器配置） | 正式选择开启哪一种 Loopback 模式 |
+
+---
+
+### 3. 两种 Loopback 模式的区别（实际用途）
+
+- **TX-to-RX Loopback**（最常用）  
+  发送端（TX）发出的串行数据，直接在 PHY 内部回送到接收端（RX）。  
+  → 用于测试 **TX + RX 模拟前端 + CDR + 均衡器** 的整体链路是否正常，常用于 **自测试（BIST）** 和 **眼图测试**。
+
+- **RX-to-TX Loopback**  
+  外部输入到 RX 的数据，被内部回送到 TX 输出。  
+  → 较少使用，主要用于某些特殊调试场景。
+
+**重要：** 一次只能开一种，不能同时开 TX→RX 和 RX→TX。
+
+---
+
+### 4. 特别注意事项（Note 部分）
+
+这段 Note 非常重要，尤其当你使用 **BERT（误码率测试仪）** 做环回测试时：
+
+- 如果你在做 **内部环回** 或 **外部电缆环回**，并且使用 **BERT Pattern Generator**（误码率发生器）产生测试图案：
+  - 必须使用 **Appendix A**（ATE Override Control Pin List）里给出的特殊设置。
+  
+- **否则**：本地 Protocol PCS（物理编码子层）会自动触发 **RX Data Recovery**（数据恢复），从而**干扰** BERT Pattern Checker 看到的 RX 串行数据，导致误码率测试结果不准确。
+
+**简单说：**  
+用 BERT 测试时，不能让 PCS 正常工作，必须用 ATE Override 模式把 PCS “屏蔽”掉，让 BERT 能直接看到干净的串行数据。
+
+---
+
+### 实际操作建议（如果你要写测试脚本或做验证）
+
+1. 先按 **Table 6-1** 把 PHY 设置为 Test Mode。
+2. 对 `phy_reset` 做一次完整复位（Assert → De-assert）。
+3. 给 Refclk，并配置好 MPLLA/B 到目标速率（48Gb/s）。
+4. 根据 **Table 6-8** 设置 Loopback 模式选择信号。
+5. 如果用 BERT 测试 → 额外加载 Appendix A 的 Override 设置。
+6. 最后再使能对应的 Loopback 使能信号。
+
+---
+
+**需要我帮你做什么？**
+
+- 把这段内容翻译成更简洁的中文操作 checklist（步骤清单）？
+- 帮你整理 **Table 6-1** 和 **Table 6-8** 的预期信号设置（如果你能提供表格图片或文字）？
+- 对比 TX-to-RX Loopback 和外部远端 Loopback 的区别？
+- 写一段伪代码或 SystemVerilog 测试序列？
+
+以下是对 **Table 6-8** 的**清晰整理 + 通俗解释**（针对 PCIe 5 PHY Loopback 模式使能前的配置）。
+
+### Table 6-8：Loopback 模式使能前的信号设置要求
+
+| 信号名称                  | 设置要求（Setting）                                                                 | 通俗解释 |
+|---------------------------|-------------------------------------------------------------------------------------|----------|
+| **txX_reset**<br>**rxX_reset** | **De-assert**（释放复位，即设为 **0** 或低电平）<br>（对应 Lane X）               | 必须把发送和接收的复位信号解除。之前在开启 Loopback 前通常需要先 assert（拉高）再 de-assert（拉低）做一次干净复位。 |
+| **txX_lpd**<br>**rxX_lpd** | **De-assert**（释放，即设为 **0**）                                                | LPD = Low Power Down。<br>必须关闭低功耗模式，让 TX 和 RX 处于正常供电状态，不能让它们处于省电模式。 |
+| **txX_pstate**<br>**rxX_pstate** | **Set to P0**                                                                      | P0 是 PCIe PHY 的**全功率工作状态**（最高性能状态）。<br>必须把功率状态设置为 P0，否则无法正常进行环回测试。 |
+| **txX_rate[2:0]**<br>**rxX_rate[2:0]**<br>**txX_width[1:0]**<br>**rxX_width[1:0]**<br>**txX_ropll_refsel**<br>**txX_ropll_bypass** | **Set to required baud rate**<br>（设置为所需的波特率）<br>详细配置方法参考 **Section 5.22 “Configuring the PHY”** | 设置数据速率（例如 32GT/s 或你当前需要的 48Gb/s 等）和数据宽度。<br>同时配置 RO PLL（Ring Oscillator PLL）的参考时钟选择和旁路设置。<br>这一组信号最关键，必须和目标速率严格匹配，否则 PLL 无法锁定，环回会失败。 |
+
+---
+
+### 实际使用建议（操作 Checklist）
+
+在使能 **TX-to-RX** 或 **RX-to-TX** Loopback 之前，请按以下顺序配置：
+
+1. **复位处理**  
+   - 先对 `phy_reset` 做一次完整复位（Assert → De-assert）。  
+   - 然后把 `txX_reset` 和 `rxX_reset` 都 **De-assert**（0）。
+
+2. **关闭低功耗**  
+   - `txX_lpd = 0`  
+   - `rxX_lpd = 0`
+
+3. **设置功率状态**  
+   - `txX_pstate = P0`  
+   - `rxX_pstate = P0`
+
+4. **速率与 PLL 配置**（最重要一步）  
+   - 根据你要测试的速率（例如 48Gb/s），参考 **Section 5.22** 配置：
+     - `txX_rate[2:0]` / `rxX_rate[2:0]`
+     - `txX_width[1:0]` / `rxX_width[1:0]`
+     - `txX_ropll_refsel` 和 `txX_ropll_bypass`
+
+5. 确认参考时钟（Refclk）已正常输入，MPLLA/B 已锁定。
+
+6. 最后再按照 **Table 6-1**（Test Mode Selection）和本 Table 6-8 设置完成后，使能 Loopback 模式。
+
+---
+
+### 常见问题提醒
+
+- **P0 状态** 是必须的，P1/P2 等低功耗状态下环回通常无法正常工作。
+- **rate / width** 设置错误是导致环回失败的最常见原因之一。
+- 如果你使用 **BERT** 做误码测试，还需要额外参考 Appendix A 的 ATE Override 设置（之前 Note 中提到的）。
+- `X` 代表 Lane 编号（例如 Lane 0 就是 tx0_reset、rx0_reset 等）。
+
+---
+
+**需要我继续帮你吗？**
+
+- 把这个 Table 做成更完整的 **配置代码模板**（Verilog / SystemVerilog / C 寄存器写法）？
+- 解释 **P0、P1、P2** 等 pstate 的具体含义和区别？
+- 帮你梳理 **Section 5.22 Configuring the PHY** 的关键点（如果你有那部分内容）？
+- 对比 TX-to-RX Loopback 和外部 Loopback 的配置差异？
+
+---
+<img width="1151" height="395" alt="image" src="https://github.com/user-attachments/assets/64f21d65-f0b0-443c-a043-a5bed7dfa18c" />
+这段是**非常关键的一种 Loopback：TX→RX（Pre-Driver 级）回环**，它在 debug 里价值很高。我帮你拆成**结构 + 覆盖范围 + 怎么用来定位问题**👇
+
+---
+
+# 🧠 一、这是什么 Loopback（核心理解）
+
+![Image](https://images.openai.com/static-rsc-4/9pKNguNDGBIRhuDkFSjhqWwKz2JO99DL8x8nI0L6mymqJ3eKYeFAkm5zspm-j9qrhxLbPEsunnMotc2KlDsrxyR7UIL1y2V9QyPD-MRc9iCxZIlIfzoAuhj-ykEB0zB0JIXSfPBbY6H4SFqRvlnvP84ixXHYyYOKQWO5xH_iT_Qpm6hBllWLozVGJ8NVl_Y-?purpose=fullsize)
+
+![Image](https://images.openai.com/static-rsc-4/04SLfmsENOlB8Y9mVEbIWBvpfDzNOFgPTBtq7pTdNpaogU96tCes_egpkgwaiU3ehjWXJYnqk4O4_BSmFmrkFbwtQ54pM8rJP624STYPls2e1kOuZqIKKxcwnep9u4eygVuz9CSwmfnX8FF81fRdQNcp_dLw80E_9SPuVzIPo0ZHWS0PrafJNlUUIHMjkiKK?purpose=fullsize)
+
+![Image](https://images.openai.com/static-rsc-4/xuWe6mh-UyfjKFaxZLoBA02l_S1cBey0b2LiSIbLYJcMJQ3wMzzMpKGV7sIha47pNdbn21Lb5Ms1GvmgU3oEHW7c4vjJ6pzmOsz5IbX2FOKgKTnsQdfITeeBZ305V6uNbP8YASzUecK_U1zMxBtNiIm94sGXTxDjgxtowjMVWEB3MMzawt9CrqA7LHp3rHMW?purpose=fullsize)
+
+![Image](https://images.openai.com/static-rsc-4/rGJosGhmHVHtUnpBtxk-yzJMV1qE3zbWZQztBcrGxIqNYcERK7UudduST2NryPq3x0Dyg_dq3Hr2UOABtqbwijLDm_1tU1mrJJWWzFbXUGKI4DJzv_bCfUBXxapgrgtAautOCPs3O5AGI17kvd24od1WYKQMmIJskaMfVfSsLB1RkQpnn89h0ziameNSnDRq?purpose=fullsize)
+
+![Image](https://images.openai.com/static-rsc-4/hPDTmrX1VX3mscBwJ6DpgSC5XBPpAjiYc6PXdeV7LYJohPdqrQZYmkpmltqONhTSzgGdnT9Ez3vMtzswDobBFZSYpfMQBM0OVegKeh5FueqRAn3UDZkUscC7p95zsjihkPSmQkg3Xo6GkPg0RmVCuLF48yPc-rfqXsbPgTvJJDdL8e1SCe9tfQdGLpIguloi?purpose=fullsize)
+
+![Image](https://images.openai.com/static-rsc-4/vnBrBxTwruOsIH7ohwQWbU_PN_2dq5bkiLNjD9aHjvIQpAnjnVvQxAhv42n2qACBM_-dqWpqDHVkMzdjktot1PoM6bMeqGfCXNoxDW_pFS4Nj-e0rCx1c_2fuXnUdjjZUS70j0vNiLLYZS7ANS6vu0_TdeFIL5RfkonjG3AfFTXYdbsnb0hpCN98tiJS2Xtv?purpose=fullsize)
+
+![Image](https://images.openai.com/static-rsc-4/dSVHXrtmcl1EGEZvoYfmAxNyF6lYmII8ukpsXp_eFRTudbwQcOO3uUdzcwZ23JVDDx6ZXkMj8SppkqW1NF7T99FotLtpGrssy_Z84likeCfKEkzTIa9qeNBVkzVs7Q0HksU3k5cfSFDu0chS-ZBOzhGx8DAK0rShHkdPHEk5zkjbewfaTBtviEgRXpw2ZkUC?purpose=fullsize)
+
+👉 这条路径是：
+
+```text id="p9m8bn"
+TX Logic → Serializer → Pre-driver →（Loopback）→ RX → CDR → Data
+```
+
+⚠️ **关键点：**
+
+```text id="fhtsfi"
+Loopback 点在：
+Pre-driver 后
+TX Driver 前
+```
+
+---
+
+# 🔥 二、它“绕过了什么”？（重点）
+
+## ❌ 被绕过（不参与测试）
+
+```text id="j62hql"
+TX Driver（最关键）
+Channel（PCB / SI）
+```
+
+---
+
+## ✅ 被覆盖（仍然在测）
+
+```text id="vbmtny"
+TX 数字逻辑（PCS）
+Serializer
+Pre-driver（部分模拟）
+RX（CTLE / DFE / CDR / Slicer）
+```
+
+---
+
+# 🎯 三、这模式的真正用途（非常关键）
+
+👉 一句话：
+
+```text id="sg0o4u"
+专门用来判断：是不是 TX Driver 的锅
+```
+
+---
+
+# 🧪 四、如何用它做“精准定位”（你最需要）
+
+---
+
+## 🧩 对比两个模式
+
+### ✅ 模式A：ATE loopback（全路径）
+
+```text id="10vr9j"
+TX Driver → RX
+```
+
+👉 覆盖：
+
+* 包含 TX Driver
+
+---
+
+### ✅ 模式B：Pre-driver loopback（你这个）
+
+```text id="eb8r7g"
+Pre-driver → RX
+```
+
+👉 覆盖：
+
+* 不包含 TX Driver
+
+---
+
+# ⚡ 五、核心判断逻辑（直接用）
+
+---
+
+## 🎯 Case 1
+
+```text id="a2my6r"
+ATE loopback FAIL
+Pre-driver loopback PASS
+```
+
+👉 结论：
+
+```text id="dc2mhy"
+🔥 TX Driver 有问题（100%）
+```
+
+---
+
+## 🎯 Case 2
+
+```text id="i8klv1"
+ATE loopback FAIL
+Pre-driver loopback FAIL
+```
+
+👉 结论：
+
+```text id="2qo4qf"
+🔥 TX Driver 以外的问题（RX / CDR / DCC / digital）
+```
+
+---
+
+## 🎯 Case 3
+
+```text id="hnk5w3"
+ATE loopback PASS
+Pre-driver loopback PASS
+```
+
+👉 结论：
+
+```text id="r8d3cb"
+芯片内部 OK → 看 Channel
+```
+
+---
+
+# 🔬 六、结合你当前问题（直接代入）
+
+你现在是：
+
+* TX DCC 没启动
+* RX offset 大
+* PHY3 fail
+
+---
+
+## 👉 用这个模式可以这样验证：
+
+---
+
+### 👉 Step 1：跑 ATE loopback
+
+👉 已知：FAIL
+
+---
+
+### 👉 Step 2：跑 Pre-driver loopback（关键！）
+
+---
+
+## 如果结果：
+
+### ✅ PASS
+
+```text id="m5lv1o"
+→ TX Driver 出问题（高度吻合你现在情况）
+```
+
+👉 原因链：
+
+```text id="0c1dd6"
+TX Driver不对称（DCC fail）
+→ 输出波形畸变
+→ RX判错（offset看起来大）
+```
+
+---
+
+### ❌ FAIL
+
+```text id="nx9p69"
+→ 问题在：
+RX / CDR / comparator / bias
+```
+
+---
+
+# ⚠️ 七、你这段话里隐藏的几个关键点（容易忽略）
+
+---
+
+## 🟡 1️⃣ PRBS Generator / Checker
+
+```text id="y31c1v"
+LANEN_DIG_TX_LBERT_CTL
+```
+
+👉 作用：
+
+* 产生测试数据（PRBS）
+* RX 检查误码
+
+👉 Debug意义：
+
+* 排除上层逻辑问题
+
+---
+
+## 🟡 2️⃣ 必须关闭 RX pin 外部信号
+
+原文说：
+
+> ❗不能同时有 external loopback
+
+👉 否则：
+
+```text id="e4gpp7"
+内部loopback + 外部信号叠加
+→ 信号冲突
+→ 误判
+```
+
+👉 ⚠️ 这个是量产里常见坑！
+
+---
+
+## 🟡 3️⃣ txX_data_en / rxX_data_en
+
+👉 必须打开：
+
+```text id="7v5vfi"
+TX datapath enable
+RX datapath enable
+```
+
+否则：
+
+* loopback 路径不完整
+* 看起来像 fail
+
+---
+
+# 🧠 八、这模式在“Loopback体系”里的位置
+
+```text id="4sjt66"
+Digital loopback（最干净）
+    ↓
+Pre-driver loopback（你这个）
+    ↓
+ATE loopback（含driver）
+    ↓
+External loopback（含channel）
+```
+
+👉 越往下：
+
+* 覆盖越多
+* 问题越复杂
+
+---
+
+# 🎯 九、一句话总结（非常关键）
+
+```text id="dpav9s"
+Pre-driver loopback = 专门用来“砍掉 TX Driver”的手术刀
+```
+
+---
+
+# 🚀 十、给你一个“最推荐实战打法”（直接用）
+
+```text id="gs4iz7"
+1️⃣ ATE loopback FAIL
+2️⃣ Pre-driver loopback
+      ├── PASS → TX Driver问题
+      └── FAIL → RX / CDR / 数字
+```
+
+---
+
+# 👍 如果你要再进阶（可以继续帮你）
+
+我可以给你：
+
+✅ **“TX Driver fail 的典型寄存器特征（DCC / swing / bias）”**
+✅ **“RX offset 数值 → 判断是 comparator 还是 VCM”**
+✅ **“PRBS error pattern → 反推问题模块”**
+
+直接做到：
+
+> 👉 看 BER pattern 就知道是哪一段坏
+
+---
+
