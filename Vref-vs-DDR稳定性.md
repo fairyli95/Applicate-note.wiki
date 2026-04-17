@@ -220,3 +220,6 @@ Vref窗口宽度 | ≥ 10% VDDQ（基本可靠）
 我可以帮你直接判断👇
 👉 是“正常收敛”
 还是“已经在 field fail 边缘”（这个我可以给你非常明确的结论）
+
+---
+在现有SLT固件基础上，新增DDR训练可视化与Margin分析能力，包括Vref Window、Timing Margin、2D Eye（Vref×Timing）扫描、Per-byte/bit分布及弱bit定位；支持Normal/S3/Self-refresh等多场景对比；引入训练过程结温（Tj）多点采集并与关键指标绑定，同时增加训练重复性统计、电压/频率敏感性分析及自动诊断与健康评分机制，用于RMA失效模式（IR drop、Retention、SI、Aging及局部损伤）的快速识别与量化判定。
