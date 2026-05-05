@@ -937,3 +937,75 @@ retention | failure increases with time
 <hr><h2>4.3 replay deterministic capture</h2><p>必须支持：</p><ul><li><p>frame capture</p></li><li><p>draw call replay</p></li><li><p>tile workload replay</p></li></ul><p>否则只能“看到死”，不能“定位死在哪里”</p><hr><h2>5️⃣ 最推荐的一套“攻击组合”（总结版）</h2><p>如果你要一套可以直接给 validation 用的 test recipe：</p><hr><h3>🔥 Early-Z stress suite</h3><ol><li><p>fullscreen render（tile-aligned）</p></li><li><p>depth-only pass（no color）</p></li><li><p>checkerboard depth flip pattern</p></li><li><p>repeated 1000 frames loop</p></li><li><p>DVFS min voltage + max freq</p></li><li><p>temperature stress (if possible)</p></li></ol><hr><h3>🔥 tile hotspot variant</h3><ul><li><p>8x8 hotspot in 32x32 tile</p></li><li><p>rest idle background</p></li><li><p>same region repeated 100% frame</p></li></ul><hr><h3>🔥 oscillation variant</h3><ul><li><p>frame N: near depth</p></li><li><p>frame N+1: far depth</p></li><li><p>frame N+2: near depth</p></li></ul><p>→ 强化 read disturb cycling</p><hr><h1>6️⃣ 一句话本质总结</h1><p>你这类问题的核心不是“画面测试”，而是：</p><blockquote><p><strong>把 Z-cache 从“cache”变成“SRAM endurance stress generator”</strong></p></blockquote><hr><p>如果你下一步想做得更工程化，我可以帮你补一版：</p><ul><li><p>✔ Mali-like tile scheduler 下的 workload mapping</p></li><li><p>✔ 哪些 register / driver flag 会 bypass Early-Z</p></li><li><p>✔ 如何从 perf counter 判断“已经打满 Z-cache”</p></li><li><p>✔ read-disturb vs timing fail 的区分方法</p></li></ul><p>直接说你想往哪一层挖就行。</p></body></html><!--EndFragment-->
 </body>
 </html>
+
+---
+<img width="977" height="716" alt="image" src="https://github.com/user-attachments/assets/7c4b3998-a445-42ce-b4c7-67e99eb6bee4" />
+这是在讲 **SRAM/DRAM 读操作前为什么要等一段时间**，本质上是为了保证 **位线（bit-line）上的电压变化足够大，感放大器（sense amplifier）才能可靠判决**。
+
+## 图里在说什么
+
+### 1) 先把位线预充电并均衡
+上一轮操作结束后，位线 `BL` 和 `BL#` 会被拉到同一个电平，通常接近 `VDD/2`。  
+这样下一次读之前，两条位线一开始是“平衡”的。
+
+### 2) 读的时候，存储单元只会让其中一条位线产生很小扰动
+当 word line 打开后，cell 里存的电荷会和位线共享电荷，于是：
+
+- 一条位线稍微上升
+- 另一条位线稍微下降
+
+这个差分电压一开始很小。
+
+### 3) 需要一个“等待时间”让电压差长出来
+图里的 `Δt delay` 就是这个等待时间。  
+如果太早就去读，`BL` 和 `BL#` 的差别还不够大，感放大器可能：
+
+- 判错
+- 读得不稳
+- 速度/噪声裕量不够
+
+所以必须等位线电压“发展”到足够大。
+
+---
+
+## 图中几个关键点
+
+### `BL Equalization & Restore Spec`
+表示位线已经完成：
+- **均衡**
+- **恢复到预充电状态**
+
+### `Design Margin`
+这是**设计裕量**。  
+意思是：从位线开始被扰动，到真正开始读之前，要留出安全余量，保证后面读操作不会出问题。
+
+### `BL# Degradation Due to Quiet WL(s) + coupling`
+意思是：即使不读的那条位线，也可能因为：
+- 其他安静字线的耦合
+- 寄生耦合
+- 噪声
+
+而发生电压退化，所以不能太晚读，也不能太早读。
+
+### `SA Offset Requirement`
+感放大器本身有 **失调电压（offset）**，如果位线差分电压小于这个失调，就可能读错。  
+所以位线差分必须大于这个要求。
+
+---
+
+## 一句话理解机理
+
+**读操作不是“立刻就能判别”的，而是要先让 cell 通过共享电荷把位线拉出一个足够大的差分电压，再由 sense amplifier 放大。**  
+`Δt delay` 就是给这个差分建立留出的时间。
+
+---
+
+## 类比
+可以把它想成：
+
+- 两个天平本来是平的
+- 你往其中一个轻轻放一点东西
+- 不能立刻判断谁重
+- 要等指针偏得足够明显，才可靠
+
+
