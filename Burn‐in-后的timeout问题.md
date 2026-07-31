@@ -10,3 +10,6 @@
 <p>这样既考虑了老化带来的轻微性能变化，又不会因为阈值过宽而掩盖真正的异常。</p><hr><h3>4. 对于不同测试项，策略应不同</h3><p>不同测试项对Timeout的敏感性不同：</p><ul><li><p><strong>Linpack</strong>：可适当放宽，因为性能波动会影响运行时间。</p></li><li><p><strong>SPEC2006</strong>：如果作为性能测试，可适当增加裕量。</p></li><li><p><strong>Memtester</strong>：通常不建议因老化而大幅放宽。如果Memtester明显变慢，应排查是否存在频繁重试、ECC纠错、内存训练异常等问题。</p></li><li><p><strong>Stressapptest</strong>：更关注是否出现数据错误、ECC错误、Crash等，而不是单纯运行时间。</p></li></ul><hr><h3>5. 从质量控制角度</h3><p>如果RMA或客户审核时看到：</p><blockquote><p>"老化后大量Overtime，因此统一把Timeout从600 s改为1200 s"</p></blockquote><p>客户通常会追问：</p><ul><li><p>为什么需要翻倍？</p></li><li><p>是否掩盖了老化导致的性能下降？</p></li><li><p>是否影响缺陷筛选能力？</p></li></ul><p>因此，更合理的做法是：</p><ol><li><p>统计大量正常器件老化前后的运行时间分布；</p></li><li><p>根据统计结果（如均值+3σ或95%/99%分位）重新确定Timeout；</p></li><li><p>验证新的阈值不会降低对异常器件的识别能力。</p></li></ol><p>这样既有数据支撑，也更容易通过客户审核。</p><hr><h3>结合你们目前的SLT</h3><p>你们目前运行的是 <strong>Linpack、Memtester、SPEC2006、Stressapptest</strong>。如果<strong>老化后偶尔出现Overtime</strong>，我建议先做一项分析：</p><ul><li><p>统计老化前、老化后各测试项的运行时间（至少几十到上百颗正常样品）；</p></li><li><p>计算平均值、标准差以及最大值；</p></li><li><p>再决定Timeout是否需要从例如<strong>平均值+20%<strong>调整到</strong>平均值+30%</strong>，而不是直接大幅放宽。</p></li></ul><p>这样既能避免误判正常器件，又不会因为Timeout过宽而降低SLT对性能异常和潜在失效器件的筛选能力。</p></body></html><!--EndFragment-->
 </body>
 </html>
+
+---
+
